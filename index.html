@@ -178,6 +178,9 @@ nav button.on{color:var(--pri-t)}
 .rate{font-size:13px;color:var(--mut);margin-top:6px}
 .rate b{color:var(--acc-t)}
 .hint{margin:-4px 0 0;font-size:13px;color:var(--mut)}
+.wabox{background:var(--card);border-radius:12px;padding:8px 12px;font-weight:600}.wabox span{font-weight:500}
+.pushcard{background:var(--card);border-radius:14px;padding:14px;margin-bottom:18px;display:grid;gap:10px;border-left:5px solid var(--acc)}
+.pushcard p{margin:0;font-size:14px;color:var(--mut)}.pushcard b{color:var(--ink)}
 button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;color:var(--acc-t)}
 </style>
 <script src="config.js"></script>
@@ -245,6 +248,7 @@ button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;
   <div class="fld"><label for="f-follow">Follow-up date</label><input type="date" id="f-follow"></div></div>
   <div class="fld"><label for="f-pri">Priority</label><select id="f-pri"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
   <div class="fld"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="4000"></textarea></div>
+  <label class="chk wabox" id="f-wa-row" hidden><input type="checkbox" id="f-wa"> <span id="f-wa-lbl"></span></label>
   <div id="ex" hidden>
     <div class="qa" style="margin-bottom:10px"><button type="button" class="btn sm" data-q="done">Mark done</button><button type="button" class="btn sm" data-q="1">Follow up tomorrow</button><button type="button" class="btn sm" data-q="3">In 3 days</button><button type="button" class="btn sm" data-q="7">In a week</button></div>
     <div class="qa" style="margin-bottom:12px"><button type="button" class="btn sm" id="ics1">Add to my calendar</button><button type="button" class="btn sm" id="wa">WhatsApp reminder</button></div>
@@ -293,7 +297,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.7'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.8'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -356,6 +360,7 @@ async function handleSession(s){
   outbox=JSON.parse(store.get('tt-out')||'[]');
   loadCache();gate('app');render();
   start();
+  setTimeout(keepPushOn,1500);
 }
 $('#g-form').addEventListener('submit',async e=>{
   e.preventDefault();const email=$('#g-email').value.trim(),password=$('#g-pass').value;
@@ -467,8 +472,10 @@ function openWA(t){
   }
   const n=t.due?diff(t.due,today()):0;
   const late=isLate(t)?` It was due on ${fmt(t.due)} (${n} day${n===1?'':'s'} late).`:t.due?` It is due on ${fmt(t.due)}.`:'';
-  const text=encodeURIComponent(`Hi ${m.name}, a reminder about the task "${t.title}".${late} Please share an update.`);
-  const web=`https://wa.me/${num}?text=${text}`;
+  sendWA(num,`Hi ${m.name}, a reminder about the task "${t.title}".${late} Please share an update.`);
+}
+function sendWA(num,msg){
+  const text=encodeURIComponent(msg),web=`https://wa.me/${num}?text=${text}`;
   if(isMobile){
     location.href=`whatsapp://send?phone=${num}&text=${text}`; // opens the WhatsApp app straight into this person's chat
     setTimeout(()=>{if(document.visibilityState==='visible')location.href=web},1800); // WhatsApp not installed: use the web link
@@ -500,7 +507,8 @@ const fill={
     const late=open.filter(isLate).sort(sortT),fol=open.filter(t=>isFollow(t)&&!isLate(t)).sort(sortT);
     const tdy=open.filter(t=>t.due===T&&!isFollow(t)),wk=open.filter(t=>t.due>T&&t.due<=addDays(T,7)&&!isFollow(t)).sort(sortT);
     const doneWk=all().filter(t=>isDone(t)&&t.done_at&&t.done_at>=addDays(T,-7)).length;
-    b.innerHTML=`<div class="stats">${stat(open.length,'Open')}${stat(late.length,'Delayed','r')}${stat(fol.length,'Follow-ups due')}${stat(doneWk,'Done in 7 days')}</div>`+
+    const ask=pushSupported()&&pushKeyOk()&&Notification.permission==='default'?`<div class="pushcard"><p><b>Turn on alerts</b> to hear when a task is assigned to you or gets delayed. You only need to do this once on this phone.</p><button class="btn pri" id="push">Turn on alerts</button></div>`:(isIOS&&!standalone()&&pushKeyOk()?'<div class="pushcard"><p><b>Want alerts?</b> Add this app to your Home Screen (Share → Add to Home Screen) and open it from there.</p></div>':'');
+    b.innerHTML=ask+`<div class="stats">${stat(open.length,'Open')}${stat(late.length,'Delayed','r')}${stat(fol.length,'Follow-ups due')}${stat(doneWk,'Done in 7 days')}</div>`+
       sec('Delayed',late,'Nothing is late. Good work.',true)+sec('Follow up today',fol,'No follow-ups due.')+sec('Due today',tdy,'Nothing else due today.')+sec('Next 7 days',wk,'Nothing due this week.');
   },
   tasks(){
@@ -557,10 +565,10 @@ const fill={
     const counts=ms.map(x=>all().filter(t=>t.who===x.id&&!isDone(t)).length),max=Math.max(1,...counts);
     $('#mlist').innerHTML=ms.length?ms.map((m,i)=>{const o=counts[i],lt=all().filter(t=>t.who===m.id&&isLate(t)).length;
       return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin?`<div class="qa acts"><button class="btn sm" data-edit="${esc(m.id)}">Edit</button>${m.email!==myEmail?`<button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button>`:''}</div>`:''}<div class="sub">${esc([m.title,m.email,showPhone(m.phone)].filter(Boolean).join(' · '))}${normPhone(m.phone)?'':' · <b style="color:var(--red)">No WhatsApp number</b>'}${isAdmin?`<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}`:''}</div>${isAdmin?`<div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div>`:''}</div>`}).join(''):'<p class="none">No team members yet.</p>';
-    const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1';
+    const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1',denied=perm==='denied';
     $('#acct').innerHTML=`<h2>This phone</h2><p>Signed in as ${esc(myEmail)}${isAdmin?' (admin)':''}.</p>
       <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
-      ${pushOn?'':`<button class="btn pri full" id="push">Turn on delay alerts</button>`}
+      ${pushOn?'':denied?`<p><b>Alerts are blocked on this phone.</b> ${isIOS?'Open iPhone Settings → Notifications → Tasks and turn on Allow Notifications.':'Tap the ⓘ or lock icon next to the address (or long-press the app icon → App info) → Notifications → Allow.'}</p>`:`<button class="btn pri full" id="push">Turn on delay alerts</button>`}
       ${standalone()?'':installEvt?'<button class="btn full" id="inst">Install app on this phone</button>':`<p>${isIOS?'To install: tap the Share button in Safari, then “Add to Home Screen”.':'To install: open the browser menu (⋮), then “Install app” or “Add to Home screen”.'}</p>`}
       <button class="btn full" id="chpw">Change my password</button>
       <button class="btn full" data-signout>Sign out</button>
@@ -604,7 +612,28 @@ function openTask(id){
   $('#f-pri').value=t?.pri||'normal';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
   $('#ex').hidden=!t;$('#del').hidden=!t;$('#del').textContent='Delete';$('#save').textContent=t?'Save changes':'Save task';
   if(t)drawLog();
+  waRow();
   sheet.showModal();if(!t)setTimeout(()=>$('#f-title').focus(),60);
+}
+// Offer "Send this task on WhatsApp" when a task is created or given to someone new
+function waRow(){
+  const old=cur?tasks.get(cur):null,who=$('#f-who').value,m=members.get(who),row=$('#f-wa-row'),cb=$('#f-wa');
+  const show=!!m&&m.email!==myEmail&&(!old||old.who!==who);
+  row.hidden=!show;if(!show)return;
+  const has=!!normPhone(m.phone);
+  cb.disabled=!has;cb.checked=has&&store.get('tt-wa')!=='0';
+  $('#f-wa-lbl').textContent=has?`Send this task to ${m.name} on WhatsApp`:`${m.name} has no WhatsApp number saved`;
+}
+$('#f-who').addEventListener('change',waRow);
+$('#f-wa').addEventListener('change',e=>store.set('tt-wa',e.target.checked?'1':'0'));
+function taskWAText(o,m){
+  const me=myMember()?.name||myEmail,L=[`Hi ${m.name}, you have a new task from ${me}:`,``,`*${o.title}*`];
+  if(o.due)L.push(`Due: ${fmtL(o.due)}`);
+  if(o.pri==='high')L.push('Priority: High');
+  if(o.follow)L.push(`Follow-up: ${fmtL(o.follow)}`);
+  if(o.notes)L.push(``,o.notes.slice(0,700));
+  L.push(``,`Open Team tasks to see it and update the status: ${appUrl()}`);
+  return L.join('\n');
 }
 const entry=text=>({at:Date.now(),text,by:myEmail});
 function save(){
@@ -623,8 +652,10 @@ function save(){
   o.log=log.slice(-60);
   o.done_at=o.status==='done'?(old?.status==='done'&&old.done_at?old.done_at:today()):null;
   if(old){delete o.created_by;delete o.created_at}
+  const wa=!$('#f-wa-row').hidden&&$('#f-wa').checked&&!$('#f-wa').disabled?members.get(o.who):null;
   queue({k:old?'upd':'ins',t:'tasks',row:old?{...old,...o,log:o.log}:o});
   sheet.close();toast(navigator.onLine?(old?'Saved':'Task added'):'Saved on this phone. It will sync when you are back online.');
+  if(wa)sendWA(normPhone(wa.phone),taskWAText(o,wa));
 }
 $('#form').addEventListener('submit',e=>{e.preventDefault();save()});
 $('#x').onclick=()=>sheet.close();
@@ -708,8 +739,22 @@ $('#ics1').onclick=()=>{const t=tasks.get(cur);if(t)shareIcs([t],'task.ics')};
 
 /* ---------- notifications (standard Web Push) ---------- */
 const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const pushSupported=()=>('Notification' in window)&&('serviceWorker' in navigator)&&('PushManager' in window);
+const pushKeyOk=()=>{const k=String(self.VAPID_PUBLIC_KEY||'');return !!k&&!k.startsWith('PASTE')};
+// Runs on every start: if this phone already allowed notifications, quietly (re)connect it, no prompt
+async function keepPushOn(){
+  if(!pushSupported()||!pushKeyOk()||Notification.permission!=='granted'||!sb||!session)return;
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(self.VAPID_PUBLIC_KEY)});
+    const j=sub.toJSON(),sig=myEmail+'|'+j.endpoint;
+    if(store.get('tt-pushsig')===sig&&store.get('tt-push')==='1')return;
+    const {error}=await sb.from('push_subscriptions').upsert({endpoint:j.endpoint,email:myEmail,sub:j,device:navigator.userAgent.slice(0,140)});
+    if(!error){store.set('tt-push','1');store.set('tt-pushsig',sig);render()}
+  }catch{}
+}
 async function enablePush(){
-  const supported=('Notification' in window)&&('serviceWorker' in navigator)&&('PushManager' in window);
+  const supported=pushSupported();
   if(!supported){toast(isIOS&&!standalone()?'On iPhone, first add this app to your Home Screen, then open it from there.':'This phone’s browser can’t receive alerts.');return}
   const key=String(self.VAPID_PUBLIC_KEY||'');
   if(!key||key.startsWith('PASTE')){toast('Alerts are not set up yet (see SETUP.md step 8).');return}
@@ -721,7 +766,7 @@ async function enablePush(){
     const j=sub.toJSON();
     const {error}=await sb.from('push_subscriptions').upsert({endpoint:j.endpoint,email:myEmail,sub:j,device:navigator.userAgent.slice(0,140)});
     if(error)throw error;
-    store.set('tt-push','1');toast('Delay alerts are on for this phone');render();
+    store.set('tt-push','1');store.set('tt-pushsig',myEmail+'|'+j.endpoint);toast('Alerts are on for this phone');render();
   }catch(e){toast('Could not turn on alerts. Try again later.')}
 }
 
@@ -802,7 +847,7 @@ if('serviceWorker' in navigator){
 }
 sheet.addEventListener('close',()=>{if(pendingUpdate)setTimeout(doUpdate,300)});
 document.addEventListener('focusout',()=>{if(pendingUpdate)setTimeout(()=>{if(!document.activeElement?.matches?.('input,textarea,select'))doUpdate()},1500)});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate(false)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdate(false);keepPushOn()}});
 setInterval(()=>{if(!document.hidden)checkUpdate(false)},30*60*1000);
 checkUpdate(false);
 </script>
