@@ -1,5 +1,5 @@
 // Team tasks service worker: offline app shell + web push notifications
-const VERSION = 'tt-v4';
+const VERSION = 'tt-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
 

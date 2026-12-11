@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Team tasks</title>
 <meta name="description" content="Assign, follow up and track your team's tasks.">
-<meta name="theme-color" content="#0c0e10">
+<meta name="theme-color" content="#012060">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -15,8 +15,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Team tasks: a dispatch-board style task tracker. Steel panel, white cards, black ink, alarm red for delays. */
-:root{color-scheme:light dark;--bg:#d5dbe0;--card:#fff;--ink:#0c0e10;--mut:#56616b;--line:#bcc5cc;--red:#e8251a;--soft:#eef1f3}
-@media(prefers-color-scheme:dark){:root{--bg:#16191c;--card:#21262b;--ink:#eef1f3;--mut:#9aa5ae;--line:#323a41;--soft:#1b1f23}}
+:root{color-scheme:light dark;--bg:#eaf0f8;--card:#fff;--ink:#0b1a3d;--mut:#4f5f7a;--line:#c6d2e3;--red:#d93025;--soft:#f1f5fb;--pri:#012060;--pri-t:#012060;--acc:#50852e;--acc-t:#3f6f22;--pri-soft:#c9d6ee}
+@media(prefers-color-scheme:dark){:root{--bg:#06112b;--card:#0f1f48;--ink:#e9effb;--mut:#9fb0cc;--line:#25396b;--soft:#0a183c;--red:#ff6b5e;--pri:#2c56b8;--pri-t:#9cbcff;--acc:#6aa845;--acc-t:#8fcb68;--pri-soft:#22407f}}
 *{box-sizing:border-box;min-width:0}
 html,body{overscroll-behavior-y:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -140,6 +140,43 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .log li{background:var(--card);border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}
 .log small{display:block;color:var(--mut);font-size:12px}
 .foot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+
+/* 30M brand: navy #012060 + DNA green #50852e (red only for delays) */
+:focus-visible{outline-color:var(--acc)}
+header h1,.gcard h1{color:var(--pri-t)}
+#alarm{background:var(--pri);color:#fff}
+#alarm.hot{background:#d93025;color:#fff}
+nav .bd{background:#d93025}
+.mem .acts{grid-column:1/-1;justify-content:start;order:5}.mem .nm{grid-column:1/-1}
+.btn.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.seg button.on{background:var(--pri);color:#fff}
+.cd.sel{background:var(--pri);color:#fff}.cd.tdy{box-shadow:inset 0 0 0 2px var(--acc)}
+.tag{background:var(--pri);color:#fff}.tag.g{background:var(--acc)}
+.tc .pr{background:var(--pri-soft)}.tc .pr.high{background:var(--pri)}
+.dot{background:var(--pri-t)}.dot.d{background:var(--acc);opacity:1}
+.mem .bar i{background:var(--pri)}
+.fu.now{color:var(--acc-t)}
+nav button.on{color:var(--pri-t)}
+#fab{background:var(--acc)}
+#toast{background:var(--pri);color:#fff}
+.st b{color:var(--pri-t)}.st.r b{color:var(--red)}.st.g b{color:var(--acc-t)}
+/* dashboard */
+.dash{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+.dash .hd{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;text-align:left;cursor:pointer;min-height:44px}
+.dash .hd b{font-size:17px;flex:1}
+.dash .hd .chev{color:var(--mut);transition:transform .2s}
+.dash.open .hd .chev{transform:rotate(90deg)}
+.sbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--soft);margin:8px 0}
+.sbar i{display:block;height:100%}
+.k-late{background:var(--red)}.k-todo{background:var(--pri-soft)}.k-doing{background:var(--pri)}.k-done{background:var(--acc)}
+.nums{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut)}
+.nums span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.nums i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.nums b{color:var(--ink)}
+.dash .more{margin-top:12px}
+.dash h4{margin:12px 0 6px;font-size:14px;color:var(--mut)}
+.rate{font-size:13px;color:var(--mut);margin-top:6px}
+.rate b{color:var(--acc-t)}
 </style>
 <script src="config.js"></script>
 </head><body>
@@ -190,6 +227,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 <nav><div class="row">
   <button data-view="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today<span class="bd" id="bd"></span></button>
   <button data-view="tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks</button>
+  <button data-view="dashboard"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Dashboard</button>
   <button data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
   <button data-view="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg>Team</button>
 </div></nav>
@@ -234,11 +272,11 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.2'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.3'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
-const st={view:'today',who:'all',status:'open',q:'',month:new Date(),day:today()};
+const st={view:'today',who:'all',status:'open',q:'',month:new Date(),day:today(),dash:new Set()};
 st.month.setDate(1);
 $('#today').textContent=fmtL(today());
 
@@ -351,7 +389,9 @@ async function loadAll(){
   if(!m.data.some(x=>String(x.email).toLowerCase()===myEmail)){lastUser=null;handleSession(session);return} // removed from team
   tasks.clear();members.clear();
   m.data.forEach(x=>members.set(String(x.id),cleanM(x)));t.data.forEach(x=>tasks.set(String(x.id),cleanT(x)));
-  applyOutbox();saveCache();ready=true;if(!outbox.length)note('');render();
+  applyOutbox();saveCache();ready=true;if(!outbox.length)note('');
+  const mine=myMember();if(mine&&mine.is_admin!==isAdmin){isAdmin=mine.is_admin;store.set('tt-admin',isAdmin?'1':'0');document.body.classList.toggle('adm',isAdmin);if(st.view==='team')main.dataset.v=''}
+  render();
 }
 const reload=()=>{clearTimeout(loadTimer);loadTimer=setTimeout(loadAll,250)};
 function start(){
@@ -406,6 +446,7 @@ const stat=(n,l,c='')=>`<div class="st ${c}"><b>${n}</b><span>${l}</span></div>`
 const shell={
   today:()=>'<div id="body"></div>',
   calendar:()=>'<div id="body"></div>',
+  dashboard:()=>'<div id="body"></div>',
   tasks:()=>`<div class="ctl"><input id="q" type="search" placeholder="Search tasks" autocomplete="off"><select id="who" aria-label="Person"></select><div class="seg" id="seg">${[['open','Open'],['late','Delayed'],['done','Done'],['all','All']].map(([k,l])=>`<button data-st="${k}">${l}</button>`).join('')}</div></div><div id="list"></div>`,
   team:()=>`<form class="box ao" id="addm" novalidate><h2>Add a team member</h2><input class="in full" id="m-name" placeholder="Name" maxlength="60"><input class="in full" id="m-email" type="email" inputmode="email" placeholder="Their email (used to sign in)" maxlength="120"><input class="in" id="m-role" placeholder="Role (optional)" maxlength="60"><input class="in" id="m-ph" type="tel" placeholder="WhatsApp no. (optional)" maxlength="16"><label class="chk full"><input type="checkbox" id="m-adm"> Can add and remove team members</label><button class="btn pri full" type="submit">Add member</button></form><div id="mlist"></div><div class="box" id="acct" style="margin-top:22px"></div>`
 };
@@ -442,11 +483,38 @@ const fill={
     const it=by[st.day]||[],due=it.filter(x=>x[1]==='due').map(x=>x[0]).sort(sortT),fu=it.filter(x=>x[1]==='fu').map(x=>x[0]);
     $('#body').innerHTML=`<div class="calh"><h2>${m.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h2><button class="btn sm" data-mo="-1" aria-label="Previous month">‹</button><button class="btn sm" data-mo="0">Today</button><button class="btn sm" data-mo="1" aria-label="Next month">›</button></div><div class="grid">${g}</div><div class="legend"><span><i class="dot"></i>Due</span><span><i class="dot r"></i>Delayed</span><span><i class="dot f"></i>Follow-up</span></div><h2 style="font-size:20px;margin-bottom:12px">${fmtL(st.day)}</h2>`+sec('Due',due,'Nothing due on this day.')+sec('Follow up',fu,'No follow-ups on this day.')+`<button class="btn" id="icsAll">Add all open tasks to my phone calendar</button>`;
   },
+  dashboard(){
+    const b=$('#body'),T=today(),from=addDays(T,-30);
+    if(!ready&&!tasks.size){b.innerHTML='<p class="none">Loading…</p>';return}
+    const people=[...members.values()].map(m=>({id:m.id,name:m.name,title:m.title}));
+    if(all().some(t=>!members.has(t.who)))people.push({id:'',name:'Unassigned',title:''});
+    const statsFor=id=>{
+      const l=all().filter(t=>id?t.who===id:!members.has(t.who));
+      const open=l.filter(t=>!isDone(t)),late=open.filter(isLate),doing=open.filter(t=>t.status==='doing'&&!isLate(t)),todo=open.filter(t=>t.status==='todo'&&!isLate(t));
+      const done=l.filter(t=>isDone(t)&&t.done_at&&t.done_at>=from),withDue=done.filter(t=>t.due),onTime=withDue.filter(t=>t.done_at<=t.due).length;
+      const worst=late.reduce((m,t)=>Math.max(m,diff(t.due,T)),0),fu=open.filter(t=>isFollow(t)).length;
+      return {l,open,late,doing,todo,done,rate:withDue.length?Math.round(onTime/withDue.length*100):null,worst,fu};
+    };
+    const rows=people.map(p=>({...p,s:statsFor(p.id)})).sort((a,b)=>b.s.late.length-a.s.late.length||b.s.open.length-a.s.open.length||a.name.localeCompare(b.name));
+    const tot=rows.reduce((a,r)=>{a.open+=r.s.open.length;a.late+=r.s.late.length;a.doing+=r.s.doing.length;a.done+=r.s.done.length;return a},{open:0,late:0,doing:0,done:0});
+    const allDone=all().filter(t=>isDone(t)&&t.done_at&&t.done_at>=from&&t.due),allOn=allDone.filter(t=>t.done_at<=t.due).length;
+    const key=(c,l,n)=>`<span><i class="${c}"></i>${l} <b>${n}</b></span>`;
+    b.innerHTML=`<div class="stats">${stat(tot.open,'Open')}${stat(tot.late,'Delayed','r')}${stat(tot.doing,'In progress')}${stat(tot.done,'Done in 30 days','g')}</div>`+
+      `<p class="rate" style="margin:-12px 0 18px">Team on-time completion (last 30 days): <b>${allDone.length?Math.round(allOn/allDone.length*100)+'%':'no data yet'}</b></p>`+
+      `<div class="nums" style="margin-bottom:14px">${key('k-late','Delayed','')}${key('k-doing','In progress','')}${key('k-todo','To do','')}${key('k-done','Done (30 days)','')}</div>`+
+      (rows.length?rows.map(r=>{const s=r.s,n=s.late.length+s.doing.length+s.todo.length+s.done.length||1,open=st.dash.has(r.id);
+        const w=x=>(x/n*100).toFixed(1)+'%';
+        return `<div class="dash${open?' open':''}"><button class="hd" data-dash="${esc(r.id)}"><b>${esc(r.name)}${r.title?` <small style="font-weight:400;color:var(--mut)">${esc(r.title)}</small>`:''}</b><span class="chev">›</span></button>
+        <div class="sbar"><i class="k-late" style="width:${w(s.late.length)}"></i><i class="k-doing" style="width:${w(s.doing.length)}"></i><i class="k-todo" style="width:${w(s.todo.length)}"></i><i class="k-done" style="width:${w(s.done.length)}"></i></div>
+        <div class="nums">${key('k-late','Delayed',s.late.length)}${key('k-doing','In progress',s.doing.length)}${key('k-todo','To do',s.todo.length)}${key('k-done','Done',s.done.length)}</div>
+        <p class="rate">${s.rate===null?'On-time: no completed tasks with due dates yet':`On-time: <b>${s.rate}%</b>`}${s.worst?` · longest delay <b style="color:var(--red)">${s.worst} day${s.worst>1?'s':''}</b>`:''}${s.fu?` · ${s.fu} follow-up${s.fu>1?'s':''} due`:''}</p>
+        ${open?`<div class="more">${s.late.length?'<h4>Delayed</h4>'+s.late.sort(sortT).map(card).join(''):''}${s.doing.length?'<h4>In progress</h4>'+s.doing.sort(sortT).map(card).join(''):''}${s.todo.length?'<h4>To do</h4>'+s.todo.sort(sortT).map(card).join(''):''}${s.done.length?'<h4>Done in last 30 days</h4>'+s.done.sort((a,b)=>b.done_at.localeCompare(a.done_at)).map(card).join(''):''}${s.l.length?'':'<p class="none">No tasks.</p>'}</div>`:''}</div>`}).join(''):'<p class="none">No team members yet.</p>');
+  },
   team(){
     const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
     const counts=ms.map(x=>all().filter(t=>t.who===x.id&&!isDone(t)).length),max=Math.max(1,...counts);
     $('#mlist').innerHTML=ms.length?ms.map((m,i)=>{const o=counts[i],lt=all().filter(t=>t.who===m.id&&isLate(t)).length;
-      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag">Admin</span>':''}</button><div>${isAdmin&&m.email!==myEmail?`<button class="btn sm red" data-rm="${esc(m.id)}">Remove</button>`:''}</div><div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}</div><div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div></div>`}).join(''):'<p class="none">No team members yet.</p>';
+      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin&&m.email!==myEmail?`<div class="qa acts"><button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button></div>`:''}<div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}</div><div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div></div>`}).join(''):'<p class="none">No team members yet.</p>';
     const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1';
     $('#acct').innerHTML=`<h2>This phone</h2><p>Signed in as ${esc(myEmail)}${isAdmin?' (admin)':''}.</p>
       <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
@@ -469,7 +537,7 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   if(cur&&$('#sheet').open)drawLog();
 }
-const VIEWS=['today','tasks','calendar','team'];
+const VIEWS=['today','tasks','dashboard','calendar','team'];
 function go(v){st.view=v;if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);render();scrollTo(0,0)}
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.includes(h)&&h!==st.view){st.view=h;render()}});
 {const h=location.hash.slice(1);if(VIEWS.includes(h))st.view=h}
@@ -566,7 +634,7 @@ async function enablePush(){
 
 /* ---------- clicks & forms ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],#icsAll,#push,#inst,#upd');if(!el)return;
+  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],[data-adm],[data-dash],#icsAll,#push,#inst,#upd');if(!el)return;
   const d=el.dataset;
   if(d.open)openTask(d.open);
   else if(d.view)go(d.view);
@@ -575,6 +643,13 @@ document.addEventListener('click',e=>{
   else if(d.mo!==undefined){if(d.mo==='0'){st.month=new Date();st.month.setDate(1);st.day=today()}else st.month=new Date(st.month.getFullYear(),st.month.getMonth()+ +d.mo,1);render()}
   else if(d.st){st.status=d.st;render()}
   else if(d.who){st.who=d.who;st.status='open';go('tasks')}
+  else if(d.dash!==undefined){st.dash.has(d.dash)?st.dash.delete(d.dash):st.dash.add(d.dash);render()}
+  else if(d.adm){
+    const m=members.get(d.adm);if(!m)return;
+    if(el.dataset.arm&&Date.now()-el.dataset.arm<3000){
+      const {id,name,email,title,phone}=m;queue({k:'up',t:'members',row:{id,name,email,title,phone,is_admin:!m.is_admin}});
+      toast(m.is_admin?name+' is no longer an admin':name+' is now an admin');
+    }else{el.dataset.arm=Date.now();el.textContent=m.is_admin?'Tap again to remove admin':'Tap again to confirm'}}
   else if(d.rm){
     if(el.dataset.arm&&Date.now()-el.dataset.arm<3000){queue({k:'del',t:'members',id:d.rm});toast('Removed. Their tasks stay, marked Unassigned.')}
     else{el.dataset.arm=Date.now();el.textContent='Tap again'}}
