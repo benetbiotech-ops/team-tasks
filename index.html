@@ -178,6 +178,10 @@ nav button.on{color:var(--pri-t)}
 .rate{font-size:13px;color:var(--mut);margin-top:6px}
 .rate b{color:var(--acc-t)}
 .hint{margin:-4px 0 0;font-size:13px;color:var(--mut)}
+.tc .meta .who{white-space:nowrap}
+.asg{margin:-4px 0 0;font-size:14px;color:var(--mut)}.asg b{color:var(--ink)}
+.lock{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mut);margin:0}
+.fld input:disabled,.fld select:disabled,.fld textarea:disabled{background:var(--soft);color:var(--mut);border-style:dashed;opacity:1;-webkit-text-fill-color:var(--mut)}
 .wabox{background:var(--card);border-radius:12px;padding:8px 12px;font-weight:600}.wabox span{font-weight:500}
 .pushcard{background:var(--card);border-radius:14px;padding:14px;margin-bottom:18px;display:grid;gap:10px;border-left:5px solid var(--acc)}
 .pushcard p{margin:0;font-size:14px;color:var(--mut)}.pushcard b{color:var(--ink)}
@@ -241,6 +245,8 @@ button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;
 
 <dialog id="sheet"><form class="sh" id="form" novalidate>
   <div class="shh"><h2 id="sh-t">New task</h2><button type="button" class="btn sm" id="x">Close</button></div>
+  <p class="asg" id="f-asg" hidden></p>
+  <p class="lock" id="f-lock" hidden></p>
   <div class="fld"><label for="f-title">Task</label><input id="f-title" maxlength="200" placeholder="What needs to be done?"></div>
   <div class="two"><div class="fld"><label for="f-who">Assigned to</label><select id="f-who"></select></div>
   <div class="fld"><label for="f-status">Status</label><select id="f-status"><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Done</option></select></div></div>
@@ -297,7 +303,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.8'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.9'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -440,7 +446,7 @@ async function flush(){
       if(o.k==='ins'&&r.error?.code==='23505')r={error:null}; // already saved on an earlier try
     }catch(e){r={error:e}}
     if(r.error&&isNetErr(r.error)){note('You are offline. Your changes are saved on this phone and will sync when you reconnect.');break}
-    if(r.error)toast(r.error.code==='42501'?'You don’t have permission for that.':r.error.code==='23505'?'That email is already on the team.':'Could not save: '+r.error.message);
+    if(r.error)toast(/Only the person who assigned/.test(r.error.message||'')?'Only the person who assigned this task or an admin can change its details.':r.error.code==='42501'?'You don’t have permission for that.':r.error.code==='23505'?'That email is already on the team.':'Could not save: '+r.error.message);
     outbox.shift();store.set('tt-out',JSON.stringify(outbox));
   }
   flushing=false;
@@ -453,6 +459,8 @@ const isLate=t=>!isDone(t)&&t.due&&t.due<today();
 const isFollow=t=>!isDone(t)&&t.follow&&t.follow<=today();
 const nameOf=id=>members.get(id)?.name||'Unassigned';
 const myMember=()=>[...members.values()].find(m=>m.email===myEmail);
+const canEdit=t=>!t||isAdmin||!t.created_by||t.created_by===myEmail;
+const byName=t=>t.created_by?nameByEmail(t.created_by):'';
 const nameByEmail=e=>[...members.values()].find(m=>m.email===e)?.name||e||'';
 const prio=t=>({high:2,normal:1,low:0})[t.pri];
 const sortT=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||prio(b)-prio(a);
@@ -485,7 +493,7 @@ function card(t){
   const d=t.due?diff(today(),t.due):null;
   const when=isDone(t)?'Done':t.due?(d===0?'Due today':d===1?'Due tomorrow':d<0?`${-d} day${d===-1?'':'s'} late`:'Due '+fmt(t.due)):'No due date';
   const fu=t.follow&&!isDone(t)?`<span class="fu${t.follow<=today()?' now':''}">Follow up ${t.follow===today()?'today':fmt(t.follow)}</span>`:'';
-  return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><b>${esc(nameOf(t.who))}</b><span class="when">${when}</span>${fu}</span></button>`;
+  return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><span class="who">${(()=>{const a=byName(t),b=nameOf(t.who);return a&&a!==b?`${esc(a)} → <b>${esc(b)}</b>`:`<b>${esc(b)}</b>`})()}</span><span class="when">${when}</span>${fu}</span></button>`;
 }
 const sec=(title,list,none,late)=>`<section class="sec"><h2>${title}<small>${list.length||''}</small></h2>${list.length?list.map(t=>late?`<div>${card(t)}<button class="nudge" data-wa="${esc(t.id)}">Remind ${esc(nameOf(t.who))} on WhatsApp</button></div>`:card(t)).join(''):`<p class="none">${none}</p>`}</section>`;
 const stat=(n,l,c='')=>`<div class="st ${c}"><b>${n}</b><span>${l}</span></div>`;
@@ -600,6 +608,7 @@ function drawLog(){
   $('#f-log').innerHTML=[...t.log].reverse().map(e=>{const d=new Date(+e.at||0),who=nameByEmail(String(e.by||''));
     return `<li>${esc(e.text)}<small>${d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}, ${d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}${who?' · '+esc(who):''}</small></li>`}).join('')||'<li>No updates yet.</li>';
   $('#wa').dataset.wa=t.id;
+  $('#wa').hidden=!members.has(t.who)||members.get(t.who).email===myEmail; // no point reminding yourself
 }
 function openTask(id){
   cur=id||null;const t=id?tasks.get(id):null;delArm=0;
@@ -610,6 +619,15 @@ function openTask(id){
   $('#f-title').value=t?.title||'';$('#f-who').value=t?(members.has(t.who)?t.who:''):def;
   $('#f-due').value=t?.due||(st.view==='calendar'?st.day:'');$('#f-follow').value=t?.follow||'';
   $('#f-pri').value=t?.pri||'normal';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
+  const lockd=!canEdit(t);
+  for(const k of ['f-title','f-who','f-due','f-pri','f-notes'])$('#'+k).disabled=lockd;
+  if(t){
+    const a=byName(t),b=nameOf(t.who),when=t.created_at?new Date(t.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+    $('#f-asg').innerHTML=a?`Assigned by <b>${esc(a)}</b> to <b>${esc(b)}</b>${when?' · '+when:''}`:`Assigned to <b>${esc(b)}</b>`;
+  }
+  $('#f-asg').hidden=!t;
+  $('#f-lock').hidden=!lockd;
+  if(lockd)$('#f-lock').textContent=`Only ${byName(t)||'the person who assigned it'} or an admin can change the details. You can update the status, set a follow-up and add updates.`;
   $('#ex').hidden=!t;$('#del').hidden=!t;$('#del').textContent='Delete';$('#save').textContent=t?'Save changes':'Save task';
   if(t)drawLog();
   waRow();
@@ -639,7 +657,9 @@ const entry=text=>({at:Date.now(),text,by:myEmail});
 function save(){
   const title=$('#f-title').value.trim();if(!title){$('#f-title').focus();toast('Give the task a name');return}
   const old=cur?tasks.get(cur):null,id=cur||newId(),now=new Date().toISOString();
+  const lk=old&&!canEdit(old);
   const o={id,title,who:$('#f-who').value||null,due:$('#f-due').value||null,follow:$('#f-follow').value||null,pri:$('#f-pri').value,status:$('#f-status').value,notes:$('#f-notes').value.trim(),updated_at:now,updated_by:myEmail};
+  if(lk){o.title=old.title;o.who=old.who||null;o.due=old.due||null;o.pri=old.pri;o.notes=old.notes}
   const log=[...(old?.log||[])];
   if(!old){o.created_by=myEmail;o.created_at=now;log.push(entry('Created'+(o.who?' and assigned to '+nameOf(o.who):'')))}
   else{
