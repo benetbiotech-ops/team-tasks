@@ -177,6 +177,8 @@ nav button.on{color:var(--pri-t)}
 .dash h4{margin:12px 0 6px;font-size:14px;color:var(--mut)}
 .rate{font-size:13px;color:var(--mut);margin-top:6px}
 .rate b{color:var(--acc-t)}
+.hint{margin:-4px 0 0;font-size:13px;color:var(--mut)}
+button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;color:var(--acc-t)}
 </style>
 <script src="config.js"></script>
 </head><body>
@@ -245,13 +247,23 @@ nav button.on{color:var(--pri-t)}
   <div class="fld"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="4000"></textarea></div>
   <div id="ex" hidden>
     <div class="qa" style="margin-bottom:10px"><button type="button" class="btn sm" data-q="done">Mark done</button><button type="button" class="btn sm" data-q="1">Follow up tomorrow</button><button type="button" class="btn sm" data-q="3">In 3 days</button><button type="button" class="btn sm" data-q="7">In a week</button></div>
-    <div class="qa" style="margin-bottom:12px"><button type="button" class="btn sm" id="ics1">Add to my calendar</button><a class="btn sm" id="wa" href="#" target="_blank" rel="noopener">WhatsApp reminder</a></div>
+    <div class="qa" style="margin-bottom:12px"><button type="button" class="btn sm" id="ics1">Add to my calendar</button><button type="button" class="btn sm" id="wa">WhatsApp reminder</button></div>
     <div class="fld"><label for="f-upd">Add an update</label><input id="f-upd" maxlength="500" placeholder="e.g. Called vendor, waiting for quote"></div>
     <h3 style="font-size:16px;margin:14px 0 8px">History</h3><ul class="log" id="f-log"></ul>
   </div>
   <div class="foot"><button type="button" class="btn red ao" id="del" hidden>Delete</button><span></span><button type="submit" class="btn pri" id="save">Save task</button></div>
 </form></dialog>
 
+<dialog id="msheet"><form class="sh" id="mform" novalidate>
+  <div class="shh"><h2>Edit team member</h2><button type="button" class="btn sm" id="mx">Close</button></div>
+  <div class="fld"><label for="e-name">Name</label><input id="e-name" maxlength="60"></div>
+  <div class="fld"><label for="e-email">Email (used to sign in)</label><input id="e-email" type="email" inputmode="email" maxlength="120"></div>
+  <p class="hint" id="e-note"></p>
+  <div class="fld"><label for="e-role">Role</label><input id="e-role" maxlength="60" placeholder="e.g. Lab lead"></div>
+  <div class="fld"><label for="e-ph">WhatsApp number (required)</label><input id="e-ph" type="tel" inputmode="tel" maxlength="20" placeholder="e.g. 98765 43210"></div>
+  <label class="chk"><input type="checkbox" id="e-adm"> Admin: sees all tasks and manages the team</label>
+  <div class="foot"><span></span><button type="submit" class="btn pri">Save changes</button></div>
+</form></dialog>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 
@@ -272,7 +284,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.5'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.6'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -432,12 +444,26 @@ const prio=t=>({high:2,normal:1,low:0})[t.pri];
 const sortT=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||prio(b)-prio(a);
 const all=()=>[...tasks.values()];
 
-function waLink(t){
-  const m=members.get(t.who),ph=String(m?.phone||'').replace(/\D/g,'');
+// WhatsApp numbers: stored as digits with country code, e.g. 919876543210 (10-digit Indian numbers get 91 added)
+const normPhone=v=>{let d=String(v||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===11&&d[0]==='0')d=d.slice(1);if(d.length===10)d='91'+d;return d.length>=11&&d.length<=15?d:''};
+const showPhone=v=>{const d=normPhone(v);return !d?'':d.length===12&&d.startsWith('91')?'+91 '+d.slice(2,7)+' '+d.slice(7):'+'+d};
+const isMobile=isIOS||/Android|Mobi/i.test(navigator.userAgent);
+function openWA(t){
+  const m=members.get(t.who),num=normPhone(m?.phone);
+  if(!m){toast('This task is not assigned to anyone.');return}
+  if(!num){
+    if(isAdmin){toast('Add a WhatsApp number for '+m.name+' first');openMember(m.id)}
+    else toast('No WhatsApp number saved for '+m.name+'. Ask your admin to add it.');
+    return;
+  }
   const n=t.due?diff(t.due,today()):0;
   const late=isLate(t)?` It was due on ${fmt(t.due)} (${n} day${n===1?'':'s'} late).`:t.due?` It is due on ${fmt(t.due)}.`:'';
-  const msg=`Hi ${m?.name||''}, a reminder about the task "${t.title}".${late} Please share an update.`;
-  return 'https://wa.me/'+(ph.length===10?'91'+ph:ph.length>10?ph:'')+'?text='+encodeURIComponent(msg);
+  const text=encodeURIComponent(`Hi ${m.name}, a reminder about the task "${t.title}".${late} Please share an update.`);
+  const web=`https://wa.me/${num}?text=${text}`;
+  if(isMobile){
+    location.href=`whatsapp://send?phone=${num}&text=${text}`; // opens the WhatsApp app straight into this person's chat
+    setTimeout(()=>{if(document.visibilityState==='visible')location.href=web},1800); // WhatsApp not installed: use the web link
+  }else window.open(web,'_blank','noopener');
 }
 function card(t){
   const d=t.due?diff(today(),t.due):null;
@@ -445,7 +471,7 @@ function card(t){
   const fu=t.follow&&!isDone(t)?`<span class="fu${t.follow<=today()?' now':''}">Follow up ${t.follow===today()?'today':fmt(t.follow)}</span>`:'';
   return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><b>${esc(nameOf(t.who))}</b><span class="when">${when}</span>${fu}</span></button>`;
 }
-const sec=(title,list,none,late)=>`<section class="sec"><h2>${title}<small>${list.length||''}</small></h2>${list.length?list.map(t=>late?`<div>${card(t)}<a class="nudge" href="${esc(waLink(t))}" target="_blank" rel="noopener">Remind ${esc(nameOf(t.who))} on WhatsApp</a></div>`:card(t)).join(''):`<p class="none">${none}</p>`}</section>`;
+const sec=(title,list,none,late)=>`<section class="sec"><h2>${title}<small>${list.length||''}</small></h2>${list.length?list.map(t=>late?`<div>${card(t)}<button class="nudge" data-wa="${esc(t.id)}">Remind ${esc(nameOf(t.who))} on WhatsApp</button></div>`:card(t)).join(''):`<p class="none">${none}</p>`}</section>`;
 const stat=(n,l,c='')=>`<div class="st ${c}"><b>${n}</b><span>${l}</span></div>`;
 
 /* ---------- views ---------- */
@@ -454,7 +480,7 @@ const shell={
   calendar:()=>'<div id="body"></div>',
   dashboard:()=>'<div id="body"></div>',
   tasks:()=>`<div class="ctl"><input id="q" type="search" placeholder="Search tasks" autocomplete="off"><select id="who" aria-label="Person"></select><div class="seg" id="seg">${[['open','Open'],['late','Delayed'],['done','Done'],['all','All']].map(([k,l])=>`<button data-st="${k}">${l}</button>`).join('')}</div></div><div id="list"></div>`,
-  team:()=>`<form class="box ao" id="addm" novalidate><h2>Add a team member</h2><input class="in full" id="m-name" placeholder="Name" maxlength="60"><input class="in full" id="m-email" type="email" inputmode="email" placeholder="Their email (used to sign in)" maxlength="120"><input class="in" id="m-role" placeholder="Role (optional)" maxlength="60"><input class="in" id="m-ph" type="tel" placeholder="WhatsApp no. (optional)" maxlength="16"><label class="chk full"><input type="checkbox" id="m-adm"> Can add and remove team members</label><button class="btn pri full" type="submit">Add member</button></form><div id="mlist"></div><div class="box" id="acct" style="margin-top:22px"></div>`
+  team:()=>`<form class="box ao" id="addm" novalidate><h2>Add a team member</h2><input class="in full" id="m-name" placeholder="Name" maxlength="60"><input class="in full" id="m-email" type="email" inputmode="email" placeholder="Their email (used to sign in)" maxlength="120"><input class="in" id="m-role" placeholder="Role (optional)" maxlength="60"><input class="in" id="m-ph" type="tel" inputmode="tel" placeholder="WhatsApp no. (required)" maxlength="20"><label class="chk full"><input type="checkbox" id="m-adm"> Can add and remove team members</label><button class="btn pri full" type="submit">Add member</button></form><div id="mlist"></div><div class="box" id="acct" style="margin-top:22px"></div>`
 };
 const fill={
   today(){
@@ -521,7 +547,7 @@ const fill={
     const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
     const counts=ms.map(x=>all().filter(t=>t.who===x.id&&!isDone(t)).length),max=Math.max(1,...counts);
     $('#mlist').innerHTML=ms.length?ms.map((m,i)=>{const o=counts[i],lt=all().filter(t=>t.who===m.id&&isLate(t)).length;
-      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin&&m.email!==myEmail?`<div class="qa acts"><button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button></div>`:''}<div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}${isAdmin?`<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}`:''}</div>${isAdmin?`<div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div>`:''}</div>`}).join(''):'<p class="none">No team members yet.</p>';
+      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin?`<div class="qa acts"><button class="btn sm" data-edit="${esc(m.id)}">Edit</button>${m.email!==myEmail?`<button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button>`:''}</div>`:''}<div class="sub">${esc([m.title,m.email,showPhone(m.phone)].filter(Boolean).join(' · '))}${normPhone(m.phone)?'':' · <b style="color:var(--red)">No WhatsApp number</b>'}${isAdmin?`<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}`:''}</div>${isAdmin?`<div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div>`:''}</div>`}).join(''):'<p class="none">No team members yet.</p>';
     const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1';
     $('#acct').innerHTML=`<h2>This phone</h2><p>Signed in as ${esc(myEmail)}${isAdmin?' (admin)':''}.</p>
       <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
@@ -555,7 +581,7 @@ function drawLog(){
   const t=tasks.get(cur);if(!t)return;
   $('#f-log').innerHTML=[...t.log].reverse().map(e=>{const d=new Date(+e.at||0),who=nameByEmail(String(e.by||''));
     return `<li>${esc(e.text)}<small>${d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}, ${d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}${who?' · '+esc(who):''}</small></li>`}).join('')||'<li>No updates yet.</li>';
-  $('#wa').href=waLink(t);
+  $('#wa').dataset.wa=t.id;
 }
 function openTask(id){
   cur=id||null;const t=id?tasks.get(id):null;delArm=0;
@@ -602,6 +628,29 @@ document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
   const q=b.dataset.q;if(q==='done')$('#f-status').value='done';else $('#f-follow').value=addDays(today(),+q);save();
 });
 
+/* ---------- edit team member ---------- */
+const msheet=$('#msheet');let editId=null;
+function openMember(id){
+  const m=members.get(id);if(!m||!isAdmin)return;editId=id;const self=m.email===myEmail;
+  $('#e-name').value=m.name;$('#e-email').value=m.email;$('#e-role').value=m.title;$('#e-ph').value=showPhone(m.phone)||m.phone;
+  $('#e-adm').checked=m.is_admin;$('#e-adm').disabled=self;$('#e-email').readOnly=self;
+  $('#e-note').textContent=self?'You can’t change your own email or admin rights.':'If you change the email, also change it in Supabase → Authentication → Users, or they won’t be able to sign in.';
+  msheet.showModal();
+}
+$('#mx').onclick=()=>msheet.close();
+msheet.addEventListener('click',e=>{if(e.target===msheet)msheet.close()});
+$('#mform').addEventListener('submit',e=>{
+  e.preventDefault();const m=members.get(editId);if(!m)return;
+  const name=$('#e-name').value.trim(),email=$('#e-email').value.trim().toLowerCase(),phone=normPhone($('#e-ph').value);
+  if(!name){$('#e-name').focus();toast('Enter a name');return}
+  if(!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)){$('#e-email').focus();toast('Enter a valid email');return}
+  if([...members.values()].some(x=>x.id!==m.id&&x.email===email)){toast('Another member already uses this email');return}
+  if(!phone){$('#e-ph').focus();toast('Enter a valid WhatsApp number, e.g. 98765 43210');return}
+  const self=m.email===myEmail;
+  queue({k:'up',t:'members',row:{id:m.id,name,email:self?m.email:email,title:$('#e-role').value.trim(),phone,is_admin:self?m.is_admin:$('#e-adm').checked}});
+  msheet.close();toast(email!==m.email&&!self?'Saved. Now change the email in Supabase too.':'Saved');
+});
+
 /* ---------- calendar files ---------- */
 const icsEsc=s=>String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
 function ics(list){
@@ -642,7 +691,7 @@ async function enablePush(){
 
 /* ---------- clicks & forms ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],[data-adm],[data-dash],#icsAll,#push,#inst,#upd');if(!el)return;
+  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],[data-adm],[data-dash],[data-wa],[data-edit],#icsAll,#push,#inst,#upd');if(!el)return;
   const d=el.dataset;
   if(d.open)openTask(d.open);
   else if(d.view)go(d.view);
@@ -651,6 +700,8 @@ document.addEventListener('click',e=>{
   else if(d.mo!==undefined){if(d.mo==='0'){st.month=new Date();st.month.setDate(1);st.day=today()}else st.month=new Date(st.month.getFullYear(),st.month.getMonth()+ +d.mo,1);render()}
   else if(d.st){st.status=d.st;render()}
   else if(d.who){st.who=d.who;st.status='open';go('tasks')}
+  else if(d.wa){const t=tasks.get(d.wa);if(t)openWA(t)}
+  else if(d.edit){openMember(d.edit)}
   else if(d.dash!==undefined){st.dash.has(d.dash)?st.dash.delete(d.dash):st.dash.add(d.dash);render()}
   else if(d.adm){
     const m=members.get(d.adm);if(!m)return;
@@ -675,7 +726,9 @@ main.addEventListener('submit',e=>{
   if(!name){$('#m-name').focus();toast('Enter a name');return}
   if(!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)){$('#m-email').focus();toast('Enter a valid email');return}
   if([...members.values()].some(m=>m.email===email)){toast('This email is already on the team');return}
-  queue({k:'up',t:'members',row:{id:newId(),name,email,title:$('#m-role').value.trim(),phone:$('#m-ph').value.trim(),is_admin:$('#m-adm').checked}});
+  const phone=normPhone($('#m-ph').value);
+  if(!phone){$('#m-ph').focus();toast('Enter a valid WhatsApp number, e.g. 98765 43210');return}
+  queue({k:'up',t:'members',row:{id:newId(),name,email,title:$('#m-role').value.trim(),phone,is_admin:$('#m-adm').checked}});
   for(const k of ['m-name','m-email','m-role','m-ph'])$('#'+k).value='';$('#m-adm').checked=false;
   toast(name+' added. They can now create an account with '+email);
 });
