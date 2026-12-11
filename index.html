@@ -264,7 +264,8 @@ const authMsg=e=>{
 const cfgOk=self.SUPABASE_URL&&!String(self.SUPABASE_URL).startsWith('PASTE')&&self.SUPABASE_ANON_KEY&&!String(self.SUPABASE_ANON_KEY).startsWith('PASTE');
 if(!cfgOk){gate('setup')}
 else{
-  sb=createClient(self.SUPABASE_URL,self.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'tt-auth'}});
+  let base=String(self.SUPABASE_URL).trim();try{base=new URL(base).origin}catch{} // tolerate "/rest/v1/" or a trailing slash
+  sb=createClient(base,String(self.SUPABASE_ANON_KEY).trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'tt-auth'}});
   gate('load');
   sb.auth.onAuthStateChange((ev,s)=>{
     if(ev==='PASSWORD_RECOVERY'){session=s;gate('newpass');return}
