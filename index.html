@@ -254,6 +254,15 @@ button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;
   <div class="foot"><button type="button" class="btn red ao" id="del" hidden>Delete</button><span></span><button type="submit" class="btn pri" id="save">Save task</button></div>
 </form></dialog>
 
+<dialog id="psheet"><form class="sh" id="pform" novalidate>
+  <div class="shh"><h2>Change my password</h2><button type="button" class="btn sm" id="px">Close</button></div>
+  <div class="fld"><label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password"></div>
+  <div class="fld"><label for="p-new">New password (at least 8 characters)</label><input id="p-new" type="password" autocomplete="new-password"></div>
+  <div class="fld"><label for="p-new2">Type the new password again</label><input id="p-new2" type="password" autocomplete="new-password"></div>
+  <label class="chk"><input type="checkbox" id="p-show"> Show passwords</label>
+  <p class="hint" id="p-msg" role="status"></p>
+  <div class="foot"><span></span><button type="submit" class="btn pri" id="p-save">Change password</button></div>
+</form></dialog>
 <dialog id="msheet"><form class="sh" id="mform" novalidate>
   <div class="shh"><h2>Edit team member</h2><button type="button" class="btn sm" id="mx">Close</button></div>
   <div class="fld"><label for="e-name">Name</label><input id="e-name" maxlength="60"></div>
@@ -284,7 +293,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.6'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.7'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -553,6 +562,7 @@ const fill={
       <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
       ${pushOn?'':`<button class="btn pri full" id="push">Turn on delay alerts</button>`}
       ${standalone()?'':installEvt?'<button class="btn full" id="inst">Install app on this phone</button>':`<p>${isIOS?'To install: tap the Share button in Safari, then “Add to Home Screen”.':'To install: open the browser menu (⋮), then “Install app” or “Add to Home screen”.'}</p>`}
+      <button class="btn full" id="chpw">Change my password</button>
       <button class="btn full" data-signout>Sign out</button>
       <p>App version ${APP_VERSION}</p><button class="btn full" id="upd">Check for updates</button>`;
   }
@@ -628,6 +638,32 @@ document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
   const q=b.dataset.q;if(q==='done')$('#f-status').value='done';else $('#f-follow').value=addDays(today(),+q);save();
 });
 
+/* ---------- change my password ---------- */
+const psheet=$('#psheet');
+function openPw(){for(const k of ['p-cur','p-new','p-new2'])$('#'+k).value='';$('#p-show').checked=false;showPw(false);$('#p-msg').textContent='';psheet.showModal();setTimeout(()=>$('#p-cur').focus(),60)}
+const showPw=on=>{for(const k of ['p-cur','p-new','p-new2'])$('#'+k).type=on?'text':'password'};
+$('#p-show').onchange=e=>showPw(e.target.checked);
+$('#pform').addEventListener('input',()=>{$('#p-msg').textContent=''});
+$('#px').onclick=()=>psheet.close();
+psheet.addEventListener('click',e=>{if(e.target===psheet)psheet.close()});
+$('#pform').addEventListener('submit',async e=>{
+  e.preventDefault();const cur=$('#p-cur').value,nw=$('#p-new').value,nw2=$('#p-new2').value,msg=$('#p-msg');
+  msg.style.color='var(--red)';
+  if(!cur){msg.textContent='Enter your current password.';return}
+  if(nw.length<8){msg.textContent='The new password must have at least 8 characters.';return}
+  if(nw!==nw2){msg.textContent='The two new passwords don’t match.';return}
+  if(nw===cur){msg.textContent='Choose a password different from the current one.';return}
+  if(!navigator.onLine){msg.textContent='You need an internet connection to change your password.';return}
+  const b=$('#p-save');b.disabled=true;msg.style.color='';msg.textContent='Changing…';
+  try{
+    const a=await sb.auth.signInWithPassword({email:myEmail,password:cur}); // confirms it is really you
+    if(a.error){msg.style.color='var(--red)';msg.textContent=/invalid login/i.test(a.error.message)?'Your current password is wrong.':authMsg(a.error);return}
+    const u=await sb.auth.updateUser({password:nw});
+    if(u.error){msg.style.color='var(--red)';msg.textContent=/different/i.test(u.error.message)?'Choose a password different from the current one.':authMsg(u.error);return}
+    psheet.close();toast('Password changed. Use the new one next time you sign in.');
+  }finally{b.disabled=false}
+});
+
 /* ---------- edit team member ---------- */
 const msheet=$('#msheet');let editId=null;
 function openMember(id){
@@ -691,7 +727,7 @@ async function enablePush(){
 
 /* ---------- clicks & forms ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],[data-adm],[data-dash],[data-wa],[data-edit],#icsAll,#push,#inst,#upd');if(!el)return;
+  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],[data-adm],[data-dash],[data-wa],[data-edit],#icsAll,#push,#inst,#upd,#chpw');if(!el)return;
   const d=el.dataset;
   if(d.open)openTask(d.open);
   else if(d.view)go(d.view);
@@ -702,6 +738,7 @@ document.addEventListener('click',e=>{
   else if(d.who){st.who=d.who;st.status='open';go('tasks')}
   else if(d.wa){const t=tasks.get(d.wa);if(t)openWA(t)}
   else if(d.edit){openMember(d.edit)}
+  else if(el.id==='chpw'){openPw()}
   else if(d.dash!==undefined){st.dash.has(d.dash)?st.dash.delete(d.dash):st.dash.add(d.dash);render()}
   else if(d.adm){
     const m=members.get(d.adm);if(!m)return;
