@@ -1,5 +1,5 @@
 // Team tasks service worker: offline app shell + web push notifications
-const VERSION = 'tt-v2';
+const VERSION = 'tt-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
 
@@ -16,12 +16,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    // App pages and settings: network first so updates arrive, cached copy when offline
-    if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('config.js')) {
-      e.respondWith(fetch(req).then(r => put(req, r)).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
-      return;
-    }
-    e.respondWith(caches.match(req).then(r => r || fetch(req).then(n => put(req, n))));
+    // Our own files: always try the newest copy from GitHub first, fall back to the saved copy when offline.
+    e.respondWith(fetch(req, { cache: 'no-store' }).then(r => (r.ok ? put(req, r) : r))
+      .catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
     return;
   }
   // Libraries and fonts: cache first (versioned URLs)
