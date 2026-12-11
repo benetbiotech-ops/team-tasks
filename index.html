@@ -272,7 +272,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.3'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.4'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -376,7 +376,7 @@ const cleanT=x=>({...x,id:String(x.id),title:String(x.title||''),who:x.who?Strin
 const cleanM=x=>({...x,id:String(x.id),name:String(x.name||''),email:String(x.email||'').toLowerCase(),title:String(x.title||''),phone:String(x.phone||''),is_admin:!!x.is_admin});
 function saveCache(){store.set('tt-cache',JSON.stringify({t:[...tasks.values()],m:[...members.values()]}))}
 function loadCache(){try{const c=JSON.parse(store.get('tt-cache')||'null');if(!c)return;c.m.forEach(m=>members.set(m.id,cleanM(m)));c.t.forEach(t=>tasks.set(t.id,cleanT(t)));applyOutbox();if(tasks.size||members.size)ready=true}catch{}}
-function applyOp(o){const map=o.t==='tasks'?tasks:members;if(o.k==='up')map.set(o.row.id,o.t==='tasks'?cleanT(o.row):cleanM(o.row));else map.delete(o.id)}
+function applyOp(o){const map=o.t==='tasks'?tasks:members;if(o.k!=='del')map.set(o.row.id,o.t==='tasks'?cleanT(o.row):cleanM(o.row));else map.delete(o.id)}
 function applyOutbox(){outbox.forEach(applyOp)}
 async function loadAll(){
   const [t,m]=await Promise.all([sb.from('tasks').select('*'),sb.from('members').select('*')]);
@@ -406,7 +406,13 @@ async function flush(){
   if(flushing||!sb||!session)return;flushing=true;
   while(outbox.length){
     const o=outbox[0];let r;
-    try{r=o.k==='up'?await sb.from(o.t).upsert(o.row):await sb.from(o.t).delete().eq('id',o.id)}catch(e){r={error:e}}
+    try{
+      r=o.k==='ins'?await sb.from(o.t).insert(o.row)
+       :o.k==='upd'?await sb.from(o.t).update(o.row).eq('id',o.row.id)
+       :o.k==='up'?await sb.from(o.t).upsert(o.row)
+       :await sb.from(o.t).delete().eq('id',o.id);
+      if(o.k==='ins'&&r.error?.code==='23505')r={error:null}; // already saved on an earlier try
+    }catch(e){r={error:e}}
     if(r.error&&isNetErr(r.error)){note('You are offline. Your changes are saved on this phone and will sync when you reconnect.');break}
     if(r.error)toast(r.error.code==='42501'?'You don’t have permission for that.':r.error.code==='23505'?'That email is already on the team.':'Could not save: '+r.error.message);
     outbox.shift();store.set('tt-out',JSON.stringify(outbox));
@@ -488,6 +494,7 @@ const fill={
     if(!ready&&!tasks.size){b.innerHTML='<p class="none">Loading…</p>';return}
     const people=[...members.values()].map(m=>({id:m.id,name:m.name,title:m.title}));
     if(all().some(t=>!members.has(t.who)))people.push({id:'',name:'Unassigned',title:''});
+    if(!isAdmin){const ids=new Set(all().map(t=>members.has(t.who)?t.who:''));const me=myMember();if(me)ids.add(me.id);for(let i=people.length-1;i>=0;i--)if(!ids.has(people[i].id))people.splice(i,1)}
     const statsFor=id=>{
       const l=all().filter(t=>id?t.who===id:!members.has(t.who));
       const open=l.filter(t=>!isDone(t)),late=open.filter(isLate),doing=open.filter(t=>t.status==='doing'&&!isLate(t)),todo=open.filter(t=>t.status==='todo'&&!isLate(t));
@@ -500,7 +507,7 @@ const fill={
     const allDone=all().filter(t=>isDone(t)&&t.done_at&&t.done_at>=from&&t.due),allOn=allDone.filter(t=>t.done_at<=t.due).length;
     const key=(c,l,n)=>`<span><i class="${c}"></i>${l} <b>${n}</b></span>`;
     b.innerHTML=`<div class="stats">${stat(tot.open,'Open')}${stat(tot.late,'Delayed','r')}${stat(tot.doing,'In progress')}${stat(tot.done,'Done in 30 days','g')}</div>`+
-      `<p class="rate" style="margin:-12px 0 18px">Team on-time completion (last 30 days): <b>${allDone.length?Math.round(allOn/allDone.length*100)+'%':'no data yet'}</b></p>`+
+      (isAdmin?'':'<p class="rate" style="margin:-12px 0 8px">Showing tasks assigned to you and tasks you assigned to others.</p>')+`<p class="rate" style="margin:-${isAdmin?12:0}px 0 18px">${isAdmin?'Team':'Your'} on-time completion (last 30 days): <b>${allDone.length?Math.round(allOn/allDone.length*100)+'%':'no data yet'}</b></p>`+
       `<div class="nums" style="margin-bottom:14px">${key('k-late','Delayed','')}${key('k-doing','In progress','')}${key('k-todo','To do','')}${key('k-done','Done (30 days)','')}</div>`+
       (rows.length?rows.map(r=>{const s=r.s,n=s.late.length+s.doing.length+s.todo.length+s.done.length||1,open=st.dash.has(r.id);
         const w=x=>(x/n*100).toFixed(1)+'%';
@@ -514,7 +521,7 @@ const fill={
     const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
     const counts=ms.map(x=>all().filter(t=>t.who===x.id&&!isDone(t)).length),max=Math.max(1,...counts);
     $('#mlist').innerHTML=ms.length?ms.map((m,i)=>{const o=counts[i],lt=all().filter(t=>t.who===m.id&&isLate(t)).length;
-      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin&&m.email!==myEmail?`<div class="qa acts"><button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button></div>`:''}<div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}</div><div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div></div>`}).join(''):'<p class="none">No team members yet.</p>';
+      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag g">Admin</span>':''}</button>${isAdmin&&m.email!==myEmail?`<div class="qa acts"><button class="btn sm" data-adm="${esc(m.id)}">${m.is_admin?'Remove admin':'Make admin'}</button><button class="btn sm red" data-rm="${esc(m.id)}">Remove</button></div>`:''}<div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}${isAdmin?`<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}`:''}</div>${isAdmin?`<div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div>`:''}</div>`}).join(''):'<p class="none">No team members yet.</p>';
     const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1';
     $('#acct').innerHTML=`<h2>This phone</h2><p>Signed in as ${esc(myEmail)}${isAdmin?' (admin)':''}.</p>
       <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
@@ -579,7 +586,8 @@ function save(){
   const u=$('#f-upd').value.trim();if(u)log.push(entry(u));
   o.log=log.slice(-60);
   o.done_at=o.status==='done'?(old?.status==='done'&&old.done_at?old.done_at:today()):null;
-  queue({k:'up',t:'tasks',row:o});
+  if(old){delete o.created_by;delete o.created_at}
+  queue({k:old?'upd':'ins',t:'tasks',row:old?{...old,...o,log:o.log}:o});
   sheet.close();toast(navigator.onLine?(old?'Saved':'Task added'):'Saved on this phone. It will sync when you are back online.');
 }
 $('#form').addEventListener('submit',e=>{e.preventDefault();save()});
