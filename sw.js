@@ -1,7 +1,7 @@
 // Team tasks service worker: offline app shell + web push notifications
-const VERSION = 'tt-v5';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
+const VERSION = 'tt-v6';
+const SHELL = ['./', './index.html', './manifest.webmanifest?v=5', './config.js',
+  './icons2/icon-192-30m.png', './icons2/icon-512-30m.png', './icons2/apple-touch-icon-30m.png', './icons2/favicon-30m.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -34,7 +34,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   const title = d.title || 'Team tasks';
   e.waitUntil(self.registration.showNotification(title, {
-    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    body: d.body || '', icon: 'icons2/icon-192-30m.png', badge: 'icons2/icon-192-30m.png',
     tag: d.tag || 'team-tasks', renotify: true, data: { url: d.url || './#today' }
   }));
 });

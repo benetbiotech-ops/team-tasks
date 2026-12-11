@@ -4,9 +4,9 @@
 <title>Team tasks</title>
 <meta name="description" content="Assign, follow up and track your team's tasks.">
 <meta name="theme-color" content="#012060">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/favicon.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="icon" href="icons2/favicon-30m.png">
+<link rel="apple-touch-icon" href="icons2/apple-touch-icon-30m.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tasks">
@@ -184,7 +184,7 @@ nav button.on{color:var(--pri-t)}
 <!-- Sign-in screens -->
 <section class="gate" id="gate">
   <div class="gcard">
-    <img src="icons/icon-192.png" alt="">
+    <img src="icons2/icon-192-30m.png" alt="">
     <h1>Team tasks</h1>
     <div class="gmsg" id="g-msg" role="status"></div>
     <div id="g-load"><p>Loading…</p></div>
@@ -272,7 +272,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-11.4'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-11.5'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
