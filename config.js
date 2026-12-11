@@ -7,4 +7,4 @@ self.SUPABASE_URL = "https://ehsfjewfddufhspovvjx.supabase.co/";        // e.g. 
 self.SUPABASE_ANON_KEY = "sb_publishable_AVcKdZsdystydydXXsxMPQ_Rn5tWG0A";
 
 // Only for phone notifications (SETUP.md step 8). The PUBLIC key of your VAPID key pair.
-self.VAPID_PUBLIC_KEY = "PASTE_VAPID_PUBLIC_KEY";
+self.VAPID_PUBLIC_KEY = "BEGH047lFQFsgXmYvl1j2AltYlPALnww98Uh2_3jPIemIXRZqy3QEAsjetLAR2Ai_mi8VySQ--P8fSBCp8b83do";
