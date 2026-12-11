@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Team tasks</title>
+<meta name="description" content="Assign, follow up and track your team's tasks.">
+<meta name="theme-color" content="#0c0e10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tasks">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Team tasks: a dispatch-board style task tracker. Steel panel, white cards, black ink, alarm red for delays. */
+:root{color-scheme:light dark;--bg:#d5dbe0;--card:#fff;--ink:#0c0e10;--mut:#56616b;--line:#bcc5cc;--red:#e8251a;--soft:#eef1f3}
+@media(prefers-color-scheme:dark){:root{--bg:#16191c;--card:#21262b;--ink:#eef1f3;--mut:#9aa5ae;--line:#323a41;--soft:#1b1f23}}
+*{box-sizing:border-box;min-width:0}
+html,body{overscroll-behavior-y:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+.app{max-width:680px;margin:0 auto;padding:0 16px calc(120px + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* sign-in */
+.gate{min-height:100dvh;display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.gcard{width:min(420px,100%);background:var(--card);border-radius:22px;padding:28px 22px;display:grid;gap:12px}
+.gcard img{width:64px;height:64px;border-radius:16px}
+.gcard h1{font-size:30px}
+.gcard p{margin:0;color:var(--mut);font-size:15px}
+.gmsg{font-size:14px;font-weight:600;color:var(--red);min-height:1em}
+.gmsg.ok{color:var(--ink)}
+.in{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-size:16px}
+.linkb{background:none;border:0;padding:6px 0;color:var(--mut);text-decoration:underline;cursor:pointer;font-size:14px;justify-self:start;min-height:36px}
+
+/* header + alarm */
+header{padding:calc(18px + env(safe-area-inset-top)) 0 14px}
+header h1{font-size:34px}
+header p{margin:4px 0 0;color:var(--mut);font-size:14px}
+#alarm{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:14px;padding:12px 16px;background:var(--ink);color:var(--bg);font-weight:600;text-align:left;cursor:pointer;min-height:52px}
+#alarm.hot{background:var(--red);color:#fff}
+#alarm .lamp{width:12px;height:12px;border-radius:50%;background:currentColor;flex:none}
+#alarm.hot .lamp{animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+#note{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--card);font-size:14px;color:var(--mut)}
+#note:empty{display:none}
+
+/* lists */
+main{padding-top:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:22px}
+.st{background:var(--card);border-radius:14px;padding:12px}
+.st b{display:block;font:700 clamp(26px,7vw,36px)/1 "Inter Tight",sans-serif}
+.st span{font-size:13px;color:var(--mut)}
+.st.r b{color:var(--red)}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sec{margin:0 0 22px}
+.sec h2{font-size:19px;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.sec h2 small{font:500 14px Inter,sans-serif;color:var(--mut)}
+.none{color:var(--mut);font-size:14px;margin:0;padding:12px 14px;border:1px dashed var(--line);border-radius:12px}
+.tc{display:grid;grid-template-columns:6px minmax(0,1fr);gap:4px 12px;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:12px 14px 12px 12px;margin-bottom:8px;cursor:pointer;min-height:56px}
+.tc .pr{grid-row:span 2;border-radius:3px;background:var(--line)}
+.tc .pr.high{background:var(--ink)}.tc .pr.low{background:transparent;border:1px dashed var(--line)}
+.tc .tt{font-weight:600;overflow-wrap:anywhere}
+.tc .meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mut)}
+.tc .meta b{color:var(--ink);font-weight:600}
+.tc .when{white-space:nowrap}
+.tc.late{box-shadow:inset 0 0 0 2px var(--red)}
+.tc.late .when{color:var(--red);font-weight:700}
+.tc.done .tt{text-decoration:line-through;color:var(--mut)}
+.fu{white-space:nowrap}.fu::before{content:"↻ "}.fu.now{color:var(--ink);font-weight:600}
+.nudge{display:inline-flex;align-items:center;min-height:36px;margin:-2px 0 12px 18px;font-size:14px;font-weight:600;color:var(--red);text-decoration:none}
+.empty{background:var(--card);border-radius:18px;padding:28px 22px;text-align:center}
+.empty h2{font-size:22px;margin-bottom:6px}.empty p{color:var(--mut);margin:0 0 16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.red{color:var(--red);border-color:var(--red)}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px}
+.btn:disabled{opacity:.5}
+
+/* tasks controls, calendar, team */
+.ctl{display:grid;gap:8px;margin-bottom:16px}
+.ctl input,.ctl select,.fld input,.fld select,.fld textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:none;font-weight:600;font-size:14px;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.calh{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calh h2{flex:1;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:20px}
+.wd{font-size:12px;color:var(--mut);text-align:center;padding:2px 0}
+.cd{aspect-ratio:1/1.05;border:0;border-radius:10px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 2px;cursor:pointer;font-weight:600;font-size:14px}
+.cd.x{background:none;cursor:default}
+.cd.tdy{box-shadow:inset 0 0 0 2px var(--ink)}
+.cd.sel{background:var(--ink);color:var(--bg)}
+.dots{display:flex;gap:3px;min-height:7px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.dot.r{background:var(--red)}.dot.f{background:none;border:1.5px solid currentColor}.dot.d{opacity:.35}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:-8px 0 18px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.mem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.mem .nm{font-weight:600;background:none;border:0;padding:0;text-align:left;cursor:pointer;font-size:17px}
+.mem .sub{font-size:13px;color:var(--mut);grid-column:1/-1;overflow-wrap:anywhere}
+.mem .bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--soft);overflow:hidden;display:flex}
+.mem .bar i{display:block;height:100%;background:var(--ink)}.mem .bar i.r{background:var(--red)}
+.tag{font-size:12px;font-weight:600;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.box{background:var(--card);border-radius:16px;padding:14px;margin-bottom:18px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.box h2{grid-column:1/-1;font-size:18px}.box .full{grid-column:1/-1}
+.box p{grid-column:1/-1;margin:0;font-size:14px;color:var(--mut)}
+.box .in{background:var(--soft)}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px}
+.chk input{width:20px;height:20px}
+body:not(.adm) .ao{display:none!important}
+
+/* nav */
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav .row{display:flex;width:100%;max-width:680px}
+nav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;font-size:12px;font-weight:600;color:var(--mut);cursor:pointer;position:relative}
+nav button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ink)}
+nav .bd{position:absolute;top:2px;left:calc(50% + 6px);background:var(--red);color:#fff;border-radius:9px;font-size:11px;min-width:18px;padding:0 5px;line-height:18px}
+nav .bd:empty{display:none}
+#fab{position:fixed;right:max(18px,calc(50% - 322px));bottom:calc(78px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:34px;line-height:1;box-shadow:0 6px 18px rgb(0 0 0/.25);cursor:pointer;z-index:6}
+#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
+#toast.show{opacity:1}
+
+/* task sheet */
+dialog{border:0;padding:0;width:min(640px,100vw);max-width:100vw;max-height:100dvh;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;margin:auto auto 0}
+@media(min-width:700px){dialog{border-radius:20px;margin:auto}}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.sh{padding:16px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px;max-height:92dvh;overflow:auto}
+.shh{display:flex;align-items:center;gap:10px}.shh h2{flex:1;font-size:22px}
+.fld{display:grid;gap:4px}.fld label{font-size:13px;font-weight:600;color:var(--mut)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.fld textarea{min-height:76px;resize:vertical}
+.qa{display:flex;flex-wrap:wrap;gap:8px}
+.log{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:8px}
+.log li{background:var(--card);border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}
+.log small{display:block;color:var(--mut);font-size:12px}
+.foot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+</style>
+<script src="config.js"></script>
+</head><body>
+
+<!-- Sign-in screens -->
+<section class="gate" id="gate">
+  <div class="gcard">
+    <img src="icons/icon-192.png" alt="">
+    <h1>Team tasks</h1>
+    <div class="gmsg" id="g-msg" role="status"></div>
+    <div id="g-load"><p>Loading…</p></div>
+    <form id="g-form" hidden novalidate style="display:grid;gap:10px">
+      <p>Sign in with the email your admin added to the team.</p>
+      <input class="in" id="g-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" required>
+      <input class="in" id="g-pass" type="password" autocomplete="current-password" placeholder="Password" required>
+      <button class="btn pri" type="submit">Sign in</button>
+      <button class="btn" type="button" id="g-new">First time? Create my account</button>
+      <button class="linkb" type="button" id="g-reset">Forgot password</button>
+    </form>
+    <div id="g-verify" hidden style="display:grid;gap:10px">
+      <p>We sent a confirmation link to <b id="g-vemail"></b>. Open it (check spam too). It may open in your browser; that is fine. Then come back here and sign in.</p>
+      <button class="btn pri" type="button" id="g-back">I've confirmed. Sign in</button>
+      <button class="btn" type="button" id="g-resend">Send the link again</button>
+    </div>
+    <form id="g-newpass" hidden novalidate style="display:grid;gap:10px">
+      <p>Choose a new password.</p>
+      <input class="in" id="g-np" type="password" autocomplete="new-password" placeholder="New password (6+ characters)">
+      <button class="btn pri" type="submit">Save password</button>
+    </form>
+    <div id="g-wait" hidden style="display:grid;gap:10px">
+      <p><b id="g-wemail"></b> is not on the team list yet. Ask your admin to add this exact email in the Team tab, then tap Try again.</p>
+      <button class="btn pri" type="button" id="g-retry">Try again</button>
+      <button class="linkb" type="button" data-signout>Sign out</button>
+    </div>
+    <div id="g-setup" hidden><p>This app is not connected to its database yet. Fill in <b>config.js</b> as described in SETUP.md.</p></div>
+  </div>
+</section>
+
+<!-- Main app -->
+<div id="appui" hidden>
+<div class="app">
+  <header><h1>Team tasks</h1><p id="today"></p></header>
+  <button id="alarm" data-view="today"><span class="lamp"></span><span id="alarmtx">Loading…</span></button>
+  <p id="note"></p>
+  <main id="main"></main>
+</div>
+<button id="fab" aria-label="Add task">+</button>
+<nav><div class="row">
+  <button data-view="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today<span class="bd" id="bd"></span></button>
+  <button data-view="tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks</button>
+  <button data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
+  <button data-view="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg>Team</button>
+</div></nav>
+</div>
+<div id="toast" role="status"></div>
+
+<dialog id="sheet"><form class="sh" id="form" novalidate>
+  <div class="shh"><h2 id="sh-t">New task</h2><button type="button" class="btn sm" id="x">Close</button></div>
+  <div class="fld"><label for="f-title">Task</label><input id="f-title" maxlength="200" placeholder="What needs to be done?"></div>
+  <div class="two"><div class="fld"><label for="f-who">Assigned to</label><select id="f-who"></select></div>
+  <div class="fld"><label for="f-status">Status</label><select id="f-status"><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Done</option></select></div></div>
+  <div class="two"><div class="fld"><label for="f-due">Due date</label><input type="date" id="f-due"></div>
+  <div class="fld"><label for="f-follow">Follow-up date</label><input type="date" id="f-follow"></div></div>
+  <div class="fld"><label for="f-pri">Priority</label><select id="f-pri"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+  <div class="fld"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="4000"></textarea></div>
+  <div id="ex" hidden>
+    <div class="qa" style="margin-bottom:10px"><button type="button" class="btn sm" data-q="done">Mark done</button><button type="button" class="btn sm" data-q="1">Follow up tomorrow</button><button type="button" class="btn sm" data-q="3">In 3 days</button><button type="button" class="btn sm" data-q="7">In a week</button></div>
+    <div class="qa" style="margin-bottom:12px"><button type="button" class="btn sm" id="ics1">Add to my calendar</button><a class="btn sm" id="wa" href="#" target="_blank" rel="noopener">WhatsApp reminder</a></div>
+    <div class="fld"><label for="f-upd">Add an update</label><input id="f-upd" maxlength="500" placeholder="e.g. Called vendor, waiting for quote"></div>
+    <h3 style="font-size:16px;margin:14px 0 8px">History</h3><ul class="log" id="f-log"></ul>
+  </div>
+  <div class="foot"><button type="button" class="btn red ao" id="del" hidden>Delete</button><span></span><button type="submit" class="btn pri" id="save">Save task</button></div>
+</form></dialog>
+
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+
+const $=s=>document.querySelector(s),main=$('#main');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const okDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s);
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const fmt=s=>parse(s).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const fmtL=s=>parse(s).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
+const newId=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const PRI=['high','normal','low'],STAT={todo:'To do',doing:'In progress',done:'Done'};
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
+const appUrl=()=>location.origin+location.pathname;
+
+const tasks=new Map(),members=new Map();
+let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
+const st={view:'today',who:'all',status:'open',q:'',month:new Date(),day:today()};
+st.month.setDate(1);
+$('#today').textContent=fmtL(today());
+
+let tt;const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),2800)};
+const note=m=>{$('#note').textContent=m};
+
+/* ---------- sign-in gate ---------- */
+function gate(state,msg='',ok=false){
+  $('#gate').hidden=state==='app';$('#appui').hidden=state!=='app';
+  for(const [id,s] of [['g-load','load'],['g-form','signin'],['g-verify','verify'],['g-newpass','newpass'],['g-wait','wait'],['g-setup','setup']])$('#'+id).hidden=s!==state;
+  const m=$('#g-msg');m.textContent=msg;m.classList.toggle('ok',ok);
+}
+const authMsg=e=>{
+  const t=String(e?.message||'').toLowerCase();
+  if(t.includes('invalid login'))return 'Email or password is wrong.';
+  if(t.includes('not confirmed'))return 'Please open the confirmation link in your email first.';
+  if(t.includes('already registered'))return 'This email already has an account. Sign in instead.';
+  if(t.includes('password should'))return 'Use a password of at least 6 characters.';
+  if(t.includes('rate limit')||e?.status===429)return 'Too many emails sent just now. Wait a while and try again.';
+  if(t.includes('fetch')||t.includes('network'))return 'No internet connection.';
+  return e?.message||'Something went wrong. Try again.';
+};
+
+const cfgOk=self.SUPABASE_URL&&!String(self.SUPABASE_URL).startsWith('PASTE')&&self.SUPABASE_ANON_KEY&&!String(self.SUPABASE_ANON_KEY).startsWith('PASTE');
+if(!cfgOk){gate('setup')}
+else{
+  sb=createClient(self.SUPABASE_URL,self.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'tt-auth'}});
+  gate('load');
+  sb.auth.onAuthStateChange((ev,s)=>{
+    if(ev==='PASSWORD_RECOVERY'){session=s;gate('newpass');return}
+    if(ev==='TOKEN_REFRESHED'||ev==='USER_UPDATED'){session=s;return}
+    setTimeout(()=>handleSession(s),0); // never call Supabase inside this callback
+  });
+}
+let lastUser=null,run=0;
+async function handleSession(s){
+  const uid=s?.user?.id||null;
+  if(uid&&uid===lastUser){session=s;return}
+  lastUser=uid;session=s;const me=++run;
+  if(chan){sb.removeChannel(chan);chan=null}
+  tasks.clear();members.clear();ready=false;
+  if(!s){gate('signin');return}
+  myEmail=(s.user.email||'').toLowerCase();
+  if(location.hash.includes('access_token'))history.replaceState(null,'',appUrl()+'#today');
+  const {data,error}=await sb.from('members').select('id,is_admin').eq('email',myEmail).maybeSingle();
+  if(me!==run)return;
+  if(error){
+    if(isNetErr(error)&&store.get('tt-who')===myEmail){isAdmin=store.get('tt-admin')==='1'}
+    else{lastUser=null;gate('signin',authMsg(error));return}
+  }else if(!data){lastUser=null;$('#g-wemail').textContent=myEmail;gate('wait');return}
+  else isAdmin=!!data.is_admin;
+  if(store.get('tt-who')!==myEmail){store.del('tt-cache');store.del('tt-out')}
+  store.set('tt-who',myEmail);store.set('tt-admin',isAdmin?'1':'0');
+  document.body.classList.toggle('adm',isAdmin);
+  outbox=JSON.parse(store.get('tt-out')||'[]');
+  loadCache();gate('app');render();
+  start();
+}
+$('#g-form').addEventListener('submit',async e=>{
+  e.preventDefault();const email=$('#g-email').value.trim(),password=$('#g-pass').value;
+  if(!email||!password){gate('signin','Enter your email and password.');return}
+  const {error}=await sb.auth.signInWithPassword({email,password});
+  if(error)gate('signin',authMsg(error));
+});
+$('#g-new').onclick=async()=>{
+  const email=$('#g-email').value.trim(),password=$('#g-pass').value;
+  if(!email||password.length<6){gate('signin','Enter your work email and choose a password (6+ characters), then tap Create.');return}
+  const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:appUrl()}});
+  if(error){gate('signin',authMsg(error));return}
+  if(!data.session){$('#g-vemail').textContent=email;gate('verify')}
+};
+$('#g-reset').onclick=async()=>{
+  const email=$('#g-email').value.trim();if(!email){gate('signin','Type your email first, then tap Forgot password.');return}
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:appUrl()});
+  gate('signin',error?authMsg(error):'Password reset link sent to '+email+'. Open it, choose a new password, then sign in here.',!error);
+};
+$('#g-back').onclick=()=>gate('signin','Now sign in with your email and password.',true);
+$('#g-resend').onclick=async()=>{
+  const email=$('#g-vemail').textContent;
+  const {error}=await sb.auth.resend({type:'signup',email,options:{emailRedirectTo:appUrl()}});
+  gate('verify',error?authMsg(error):'Link sent again.',!error);
+};
+$('#g-newpass').addEventListener('submit',async e=>{
+  e.preventDefault();const password=$('#g-np').value;
+  if(password.length<6){gate('newpass','Use at least 6 characters.');return}
+  const {error}=await sb.auth.updateUser({password});
+  if(error){gate('newpass',authMsg(error));return}
+  toast('Password changed');handleSession((await sb.auth.getSession()).data.session);
+});
+$('#g-retry').onclick=async()=>{lastUser=null;handleSession((await sb.auth.getSession()).data.session)};
+document.addEventListener('click',async e=>{if(e.target.closest('[data-signout]')){await sb.auth.signOut();store.del('tt-cache');store.del('tt-out')}});
+
+/* ---------- data: load, live updates, offline outbox ---------- */
+const isNetErr=e=>!e||e.status===0||/fetch|network|load failed/i.test(String(e.message||''));
+const cleanT=x=>({...x,id:String(x.id),title:String(x.title||''),who:x.who?String(x.who):'',due:okDate(x.due)?x.due:'',follow:okDate(x.follow)?x.follow:'',pri:PRI.includes(x.pri)?x.pri:'normal',status:STAT[x.status]?x.status:'todo',notes:String(x.notes||''),log:Array.isArray(x.log)?x.log:[],done_at:okDate(x.done_at)?x.done_at:''});
+const cleanM=x=>({...x,id:String(x.id),name:String(x.name||''),email:String(x.email||'').toLowerCase(),title:String(x.title||''),phone:String(x.phone||''),is_admin:!!x.is_admin});
+function saveCache(){store.set('tt-cache',JSON.stringify({t:[...tasks.values()],m:[...members.values()]}))}
+function loadCache(){try{const c=JSON.parse(store.get('tt-cache')||'null');if(!c)return;c.m.forEach(m=>members.set(m.id,cleanM(m)));c.t.forEach(t=>tasks.set(t.id,cleanT(t)));applyOutbox();if(tasks.size||members.size)ready=true}catch{}}
+function applyOp(o){const map=o.t==='tasks'?tasks:members;if(o.k==='up')map.set(o.row.id,o.t==='tasks'?cleanT(o.row):cleanM(o.row));else map.delete(o.id)}
+function applyOutbox(){outbox.forEach(applyOp)}
+async function loadAll(){
+  const [t,m]=await Promise.all([sb.from('tasks').select('*'),sb.from('members').select('*')]);
+  if(t.error||m.error){
+    const e=t.error||m.error;
+    if(isNetErr(e))note('You are offline. Showing the last saved copy; changes will sync when you reconnect.');
+    else note('The task list could not load. Close and reopen the app.');
+    ready=true;render();return;
+  }
+  if(!m.data.some(x=>String(x.email).toLowerCase()===myEmail)){lastUser=null;handleSession(session);return} // removed from team
+  tasks.clear();members.clear();
+  m.data.forEach(x=>members.set(String(x.id),cleanM(x)));t.data.forEach(x=>tasks.set(String(x.id),cleanT(x)));
+  applyOutbox();saveCache();ready=true;if(!outbox.length)note('');render();
+}
+const reload=()=>{clearTimeout(loadTimer);loadTimer=setTimeout(loadAll,250)};
+function start(){
+  loadAll();flush();
+  chan=sb.channel('team-tasks')
+    .on('postgres_changes',{event:'*',schema:'public',table:'tasks'},reload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'members'},reload)
+    .subscribe(s=>{if(s==='SUBSCRIBED')reload()});
+}
+function queue(o){outbox.push(o);store.set('tt-out',JSON.stringify(outbox));applyOp(o);saveCache();render();flush()}
+async function flush(){
+  if(flushing||!sb||!session)return;flushing=true;
+  while(outbox.length){
+    const o=outbox[0];let r;
+    try{r=o.k==='up'?await sb.from(o.t).upsert(o.row):await sb.from(o.t).delete().eq('id',o.id)}catch(e){r={error:e}}
+    if(r.error&&isNetErr(r.error)){note('You are offline. Your changes are saved on this phone and will sync when you reconnect.');break}
+    if(r.error)toast(r.error.code==='42501'?'You don’t have permission for that.':r.error.code==='23505'?'That email is already on the team.':'Could not save: '+r.error.message);
+    outbox.shift();store.set('tt-out',JSON.stringify(outbox));
+  }
+  flushing=false;
+  if(!outbox.length&&navigator.onLine){note('');reload()}
+}
+
+/* ---------- helpers ---------- */
+const isDone=t=>t.status==='done';
+const isLate=t=>!isDone(t)&&t.due&&t.due<today();
+const isFollow=t=>!isDone(t)&&t.follow&&t.follow<=today();
+const nameOf=id=>members.get(id)?.name||'Unassigned';
+const myMember=()=>[...members.values()].find(m=>m.email===myEmail);
+const nameByEmail=e=>[...members.values()].find(m=>m.email===e)?.name||e||'';
+const prio=t=>({high:2,normal:1,low:0})[t.pri];
+const sortT=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||prio(b)-prio(a);
+const all=()=>[...tasks.values()];
+
+function waLink(t){
+  const m=members.get(t.who),ph=String(m?.phone||'').replace(/\D/g,'');
+  const n=t.due?diff(t.due,today()):0;
+  const late=isLate(t)?` It was due on ${fmt(t.due)} (${n} day${n===1?'':'s'} late).`:t.due?` It is due on ${fmt(t.due)}.`:'';
+  const msg=`Hi ${m?.name||''}, a reminder about the task "${t.title}".${late} Please share an update.`;
+  return 'https://wa.me/'+(ph.length===10?'91'+ph:ph.length>10?ph:'')+'?text='+encodeURIComponent(msg);
+}
+function card(t){
+  const d=t.due?diff(today(),t.due):null;
+  const when=isDone(t)?'Done':t.due?(d===0?'Due today':d===1?'Due tomorrow':d<0?`${-d} day${d===-1?'':'s'} late`:'Due '+fmt(t.due)):'No due date';
+  const fu=t.follow&&!isDone(t)?`<span class="fu${t.follow<=today()?' now':''}">Follow up ${t.follow===today()?'today':fmt(t.follow)}</span>`:'';
+  return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><b>${esc(nameOf(t.who))}</b><span class="when">${when}</span>${fu}</span></button>`;
+}
+const sec=(title,list,none,late)=>`<section class="sec"><h2>${title}<small>${list.length||''}</small></h2>${list.length?list.map(t=>late?`<div>${card(t)}<a class="nudge" href="${esc(waLink(t))}" target="_blank" rel="noopener">Remind ${esc(nameOf(t.who))} on WhatsApp</a></div>`:card(t)).join(''):`<p class="none">${none}</p>`}</section>`;
+const stat=(n,l,c='')=>`<div class="st ${c}"><b>${n}</b><span>${l}</span></div>`;
+
+/* ---------- views ---------- */
+const shell={
+  today:()=>'<div id="body"></div>',
+  calendar:()=>'<div id="body"></div>',
+  tasks:()=>`<div class="ctl"><input id="q" type="search" placeholder="Search tasks" autocomplete="off"><select id="who" aria-label="Person"></select><div class="seg" id="seg">${[['open','Open'],['late','Delayed'],['done','Done'],['all','All']].map(([k,l])=>`<button data-st="${k}">${l}</button>`).join('')}</div></div><div id="list"></div>`,
+  team:()=>`<form class="box ao" id="addm" novalidate><h2>Add a team member</h2><input class="in full" id="m-name" placeholder="Name" maxlength="60"><input class="in full" id="m-email" type="email" inputmode="email" placeholder="Their email (used to sign in)" maxlength="120"><input class="in" id="m-role" placeholder="Role (optional)" maxlength="60"><input class="in" id="m-ph" type="tel" placeholder="WhatsApp no. (optional)" maxlength="16"><label class="chk full"><input type="checkbox" id="m-adm"> Can add and remove team members</label><button class="btn pri full" type="submit">Add member</button></form><div id="mlist"></div><div class="box" id="acct" style="margin-top:22px"></div>`
+};
+const fill={
+  today(){
+    const b=$('#body');
+    if(!ready&&!tasks.size){b.innerHTML='<p class="none">Loading tasks…</p>';return}
+    if(!tasks.size){b.innerHTML=`<div class="empty"><h2>No tasks yet</h2><p>${members.size>1?'Tap + to add the first task and assign it.':isAdmin?'Start by adding your team, then create tasks for them.':'Tap + to add a task.'}</p>${members.size>1||!isAdmin?'<button class="btn pri" data-new>Add a task</button>':'<button class="btn pri" data-view="team">Add team members</button>'}</div>`;return}
+    const open=all().filter(t=>!isDone(t)),T=today();
+    const late=open.filter(isLate).sort(sortT),fol=open.filter(t=>isFollow(t)&&!isLate(t)).sort(sortT);
+    const tdy=open.filter(t=>t.due===T&&!isFollow(t)),wk=open.filter(t=>t.due>T&&t.due<=addDays(T,7)&&!isFollow(t)).sort(sortT);
+    const doneWk=all().filter(t=>isDone(t)&&t.done_at&&t.done_at>=addDays(T,-7)).length;
+    b.innerHTML=`<div class="stats">${stat(open.length,'Open')}${stat(late.length,'Delayed','r')}${stat(fol.length,'Follow-ups due')}${stat(doneWk,'Done in 7 days')}</div>`+
+      sec('Delayed',late,'Nothing is late. Good work.',true)+sec('Follow up today',fol,'No follow-ups due.')+sec('Due today',tdy,'Nothing else due today.')+sec('Next 7 days',wk,'Nothing due this week.');
+  },
+  tasks(){
+    const w=$('#who'),opts=[['all','Everyone'],...(myMember()?[['me','My tasks']]:[]),...[...members.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(m=>[m.id,m.name]),['none','Unassigned']];
+    if(document.activeElement!==w){w.innerHTML=opts.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');w.value=opts.some(o=>o[0]===st.who)?st.who:'all'}
+    if(document.activeElement!==$('#q'))$('#q').value=st.q;
+    document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.st===st.status));
+    const q=st.q.toLowerCase(),mid=myMember()?.id;
+    let l=all().filter(t=>st.who==='all'||(st.who==='me'?t.who===mid:st.who==='none'?!members.has(t.who):t.who===st.who));
+    l=l.filter(t=>st.status==='all'||(st.status==='open'?!isDone(t):st.status==='done'?isDone(t):isLate(t)));
+    if(q)l=l.filter(t=>(t.title+' '+t.notes+' '+nameOf(t.who)).toLowerCase().includes(q));
+    l.sort(st.status==='done'?(a,b)=>(b.done_at||'').localeCompare(a.done_at||''):sortT);
+    $('#list').innerHTML=l.length?l.map(card).join(''):`<p class="none">${tasks.size?'No tasks match.':'No tasks yet. Tap + to add one.'}</p>`;
+  },
+  calendar(){
+    const m=st.month,y=m.getFullYear(),mo=m.getMonth(),off=(new Date(y,mo,1).getDay()+6)%7,n=new Date(y,mo+1,0).getDate(),T=today();
+    const by={};for(const t of tasks.values()){if(t.due)(by[t.due]??=[]).push([t,'due']);if(t.follow&&!isDone(t))(by[t.follow]??=[]).push([t,'fu'])}
+    let g=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span class="wd">${d}</span>`).join('')+'<span class="cd x"></span>'.repeat(off);
+    for(let d=1;d<=n;d++){const s=ymd(new Date(y,mo,d)),it=by[s]||[];
+      g+=`<button class="cd${s===T?' tdy':''}${s===st.day?' sel':''}" data-day="${s}" aria-label="${fmtL(s)}, ${it.length} items"><span>${d}</span><span class="dots">${it.slice(0,4).map(([t,k])=>`<i class="dot ${k==='fu'?'f':isLate(t)?'r':isDone(t)?'d':''}"></i>`).join('')}</span></button>`}
+    const it=by[st.day]||[],due=it.filter(x=>x[1]==='due').map(x=>x[0]).sort(sortT),fu=it.filter(x=>x[1]==='fu').map(x=>x[0]);
+    $('#body').innerHTML=`<div class="calh"><h2>${m.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h2><button class="btn sm" data-mo="-1" aria-label="Previous month">‹</button><button class="btn sm" data-mo="0">Today</button><button class="btn sm" data-mo="1" aria-label="Next month">›</button></div><div class="grid">${g}</div><div class="legend"><span><i class="dot"></i>Due</span><span><i class="dot r"></i>Delayed</span><span><i class="dot f"></i>Follow-up</span></div><h2 style="font-size:20px;margin-bottom:12px">${fmtL(st.day)}</h2>`+sec('Due',due,'Nothing due on this day.')+sec('Follow up',fu,'No follow-ups on this day.')+`<button class="btn" id="icsAll">Add all open tasks to my phone calendar</button>`;
+  },
+  team(){
+    const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
+    const counts=ms.map(x=>all().filter(t=>t.who===x.id&&!isDone(t)).length),max=Math.max(1,...counts);
+    $('#mlist').innerHTML=ms.length?ms.map((m,i)=>{const o=counts[i],lt=all().filter(t=>t.who===m.id&&isLate(t)).length;
+      return `<div class="mem"><button class="nm" data-who="${esc(m.id)}">${esc(m.name)}${m.email===myEmail?'<span class="tag">You</span>':''}${m.is_admin?'<span class="tag">Admin</span>':''}</button><div>${isAdmin&&m.email!==myEmail?`<button class="btn sm red" data-rm="${esc(m.id)}">Remove</button>`:''}</div><div class="sub">${esc([m.title,m.email,m.phone].filter(Boolean).join(' · '))}<br>${o} open${lt?`, <b style="color:var(--red)">${lt} delayed</b>`:''}</div><div class="bar"><i class="r" style="width:${lt/max*100}%"></i><i style="width:${(o-lt)/max*100}%"></i></div></div>`}).join(''):'<p class="none">No team members yet.</p>';
+    const perm=('Notification' in window)?Notification.permission:'unsupported',pushOn=perm==='granted'&&store.get('tt-push')==='1';
+    $('#acct').innerHTML=`<h2>This phone</h2><p>Signed in as ${esc(myEmail)}${isAdmin?' (admin)':''}.</p>
+      <p>${pushOn?'Delay alerts are on for this phone.':'Get a notification when your tasks are delayed, a follow-up is due, or a task is assigned to you.'}</p>
+      ${pushOn?'':`<button class="btn pri full" id="push">Turn on delay alerts</button>`}
+      ${standalone()?'':installEvt?'<button class="btn full" id="inst">Install app on this phone</button>':`<p>${isIOS?'To install: tap the Share button in Safari, then “Add to Home Screen”.':'To install: open the browser menu (⋮), then “Install app” or “Add to Home screen”.'}</p>`}
+      <button class="btn full" data-signout>Sign out</button>`;
+  }
+};
+function render(){
+  if($('#appui').hidden)return;
+  const v=st.view;
+  if(main.dataset.v!==v){main.dataset.v=v;main.innerHTML=shell[v]()}
+  fill[v]();
+  const late=all().filter(isLate).length,fu=all().filter(t=>isFollow(t)&&!isLate(t)).length;
+  $('#alarm').classList.toggle('hot',late>0);
+  $('#alarmtx').textContent=!ready&&!tasks.size?'Loading…':late?`${late} task${late>1?'s':''} delayed${fu?` · ${fu} follow-up${fu>1?'s':''} due`:''}`:fu?`Nothing delayed · ${fu} follow-up${fu>1?'s':''} due today`:'All on track. Nothing delayed.';
+  $('#bd').textContent=late+fu||'';
+  if(navigator.setAppBadge){try{late+fu?navigator.setAppBadge(late+fu):navigator.clearAppBadge()}catch{}}
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+  if(cur&&$('#sheet').open)drawLog();
+}
+const VIEWS=['today','tasks','calendar','team'];
+function go(v){st.view=v;if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);render();scrollTo(0,0)}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.includes(h)&&h!==st.view){st.view=h;render()}});
+{const h=location.hash.slice(1);if(VIEWS.includes(h))st.view=h}
+
+/* ---------- task sheet ---------- */
+const sheet=$('#sheet');
+function drawLog(){
+  const t=tasks.get(cur);if(!t)return;
+  $('#f-log').innerHTML=[...t.log].reverse().map(e=>{const d=new Date(+e.at||0),who=nameByEmail(String(e.by||''));
+    return `<li>${esc(e.text)}<small>${d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}, ${d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}${who?' · '+esc(who):''}</small></li>`}).join('')||'<li>No updates yet.</li>';
+  $('#wa').href=waLink(t);
+}
+function openTask(id){
+  cur=id||null;const t=id?tasks.get(id):null;delArm=0;
+  $('#sh-t').textContent=t?'Task':'New task';
+  const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  $('#f-who').innerHTML='<option value="">Unassigned</option>'+ms.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  const def=st.view==='tasks'&&members.has(st.who)?st.who:st.view==='tasks'&&st.who==='me'?myMember()?.id||'':'';
+  $('#f-title').value=t?.title||'';$('#f-who').value=t?(members.has(t.who)?t.who:''):def;
+  $('#f-due').value=t?.due||(st.view==='calendar'?st.day:'');$('#f-follow').value=t?.follow||'';
+  $('#f-pri').value=t?.pri||'normal';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
+  $('#ex').hidden=!t;$('#del').hidden=!t;$('#del').textContent='Delete';$('#save').textContent=t?'Save changes':'Save task';
+  if(t)drawLog();
+  sheet.showModal();if(!t)setTimeout(()=>$('#f-title').focus(),60);
+}
+const entry=text=>({at:Date.now(),text,by:myEmail});
+function save(){
+  const title=$('#f-title').value.trim();if(!title){$('#f-title').focus();toast('Give the task a name');return}
+  const old=cur?tasks.get(cur):null,id=cur||newId(),now=new Date().toISOString();
+  const o={id,title,who:$('#f-who').value||null,due:$('#f-due').value||null,follow:$('#f-follow').value||null,pri:$('#f-pri').value,status:$('#f-status').value,notes:$('#f-notes').value.trim(),updated_at:now,updated_by:myEmail};
+  const log=[...(old?.log||[])];
+  if(!old){o.created_by=myEmail;o.created_at=now;log.push(entry('Created'+(o.who?' and assigned to '+nameOf(o.who):'')))}
+  else{
+    if(old.status!==o.status)log.push(entry('Status changed to '+STAT[o.status]));
+    if(old.who!==(o.who||''))log.push(entry('Reassigned to '+nameOf(o.who)));
+    if(old.due!==(o.due||''))log.push(entry('Due date changed to '+(o.due?fmt(o.due):'none')));
+    if(old.follow!==(o.follow||'')&&o.follow)log.push(entry('Follow-up set for '+fmt(o.follow)));
+  }
+  const u=$('#f-upd').value.trim();if(u)log.push(entry(u));
+  o.log=log.slice(-60);
+  o.done_at=o.status==='done'?(old?.status==='done'&&old.done_at?old.done_at:today()):null;
+  queue({k:'up',t:'tasks',row:o});
+  sheet.close();toast(navigator.onLine?(old?'Saved':'Task added'):'Saved on this phone. It will sync when you are back online.');
+}
+$('#form').addEventListener('submit',e=>{e.preventDefault();save()});
+$('#x').onclick=()=>sheet.close();
+sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close()});
+sheet.addEventListener('close',()=>{cur=null});
+$('#del').onclick=()=>{
+  if(!delArm||Date.now()-delArm>3000){delArm=Date.now();$('#del').textContent='Tap again to delete';return}
+  queue({k:'del',t:'tasks',id:cur});sheet.close();toast('Task deleted');
+};
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+  const q=b.dataset.q;if(q==='done')$('#f-status').value='done';else $('#f-follow').value=addDays(today(),+q);save();
+});
+
+/* ---------- calendar files ---------- */
+const icsEsc=s=>String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+function ics(list){
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z',L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Team tasks//EN','CALSCALE:GREGORIAN'];
+  const ev=(u,dt,sum,desc)=>L.push('BEGIN:VEVENT','UID:'+u+'@team-tasks','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+dt.replace(/-/g,''),'DTEND;VALUE=DATE:'+addDays(dt,1).replace(/-/g,''),'SUMMARY:'+icsEsc(sum),'DESCRIPTION:'+icsEsc(desc),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(sum),'TRIGGER:PT9H','END:VALARM','END:VEVENT');
+  for(const t of list){const w=nameOf(t.who);
+    if(t.due)ev(t.id+'-due',t.due,`Due: ${t.title} (${w})`,t.notes);
+    if(t.follow&&!isDone(t))ev(t.id+'-fu',t.follow,`Follow up: ${t.title} (${w})`,t.notes)}
+  L.push('END:VCALENDAR');return L.join('\r\n');
+}
+async function shareIcs(list,name){
+  const l=list.filter(t=>t.due||(t.follow&&!isDone(t)));if(!l.length){toast('Set a due or follow-up date first');return}
+  const f=new File([ics(l)],name,{type:'text/calendar'});
+  if(isIOS&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);toast('Open the downloaded file to add it to your calendar');
+}
+$('#ics1').onclick=()=>{const t=tasks.get(cur);if(t)shareIcs([t],'task.ics')};
+
+/* ---------- notifications (standard Web Push) ---------- */
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function enablePush(){
+  const supported=('Notification' in window)&&('serviceWorker' in navigator)&&('PushManager' in window);
+  if(!supported){toast(isIOS&&!standalone()?'On iPhone, first add this app to your Home Screen, then open it from there.':'This phone’s browser can’t receive alerts.');return}
+  const key=String(self.VAPID_PUBLIC_KEY||'');
+  if(!key||key.startsWith('PASTE')){toast('Alerts are not set up yet (see SETUP.md step 8).');return}
+  const p=await Notification.requestPermission();
+  if(p!=='granted'){toast('Alerts were not allowed. You can allow them in the phone’s settings.');return}
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+    const j=sub.toJSON();
+    const {error}=await sb.from('push_subscriptions').upsert({endpoint:j.endpoint,email:myEmail,sub:j,device:navigator.userAgent.slice(0,140)});
+    if(error)throw error;
+    store.set('tt-push','1');toast('Delay alerts are on for this phone');render();
+  }catch(e){toast('Could not turn on alerts. Try again later.')}
+}
+
+/* ---------- clicks & forms ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-open],[data-view],[data-new],[data-day],[data-mo],[data-st],[data-who],[data-rm],#icsAll,#push,#inst');if(!el)return;
+  const d=el.dataset;
+  if(d.open)openTask(d.open);
+  else if(d.view)go(d.view);
+  else if('new' in d)openTask();
+  else if(d.day){st.day=d.day;render()}
+  else if(d.mo!==undefined){if(d.mo==='0'){st.month=new Date();st.month.setDate(1);st.day=today()}else st.month=new Date(st.month.getFullYear(),st.month.getMonth()+ +d.mo,1);render()}
+  else if(d.st){st.status=d.st;render()}
+  else if(d.who){st.who=d.who;st.status='open';go('tasks')}
+  else if(d.rm){
+    if(el.dataset.arm&&Date.now()-el.dataset.arm<3000){queue({k:'del',t:'members',id:d.rm});toast('Removed. Their tasks stay, marked Unassigned.')}
+    else{el.dataset.arm=Date.now();el.textContent='Tap again'}}
+  else if(el.id==='icsAll')shareIcs(all().filter(t=>!isDone(t)),'team-tasks.ics');
+  else if(el.id==='push')enablePush();
+  else if(el.id==='inst'&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;render()})}
+});
+$('#fab').onclick=()=>openTask();
+main.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;fill.tasks()}});
+main.addEventListener('change',e=>{if(e.target.id==='who'){st.who=e.target.value;fill.tasks()}});
+main.addEventListener('submit',e=>{
+  if(e.target.id!=='addm')return;e.preventDefault();
+  const name=$('#m-name').value.trim(),email=$('#m-email').value.trim().toLowerCase();
+  if(!name){$('#m-name').focus();toast('Enter a name');return}
+  if(!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)){$('#m-email').focus();toast('Enter a valid email');return}
+  if([...members.values()].some(m=>m.email===email)){toast('This email is already on the team');return}
+  queue({k:'up',t:'members',row:{id:newId(),name,email,title:$('#m-role').value.trim(),phone:$('#m-ph').value.trim(),is_admin:$('#m-adm').checked}});
+  for(const k of ['m-name','m-email','m-role','m-ph'])$('#'+k).value='';$('#m-adm').checked=false;
+  toast(name+' added. They can now create an account with '+email);
+});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;render()});
+addEventListener('online',()=>{flush();reload()});
+addEventListener('offline',()=>note('You are offline. Changes are saved on this phone and will sync later.'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){$('#today').textContent=fmtL(today());render();if(session&&!$('#appui').hidden){flush();reload()}}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
