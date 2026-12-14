@@ -178,6 +178,7 @@ nav button.on{color:var(--pri-t)}
 .rate{font-size:13px;color:var(--mut);margin-top:6px}
 .rate b{color:var(--acc-t)}
 .hint{margin:-4px 0 0;font-size:13px;color:var(--mut)}
+.eff{border-radius:6px;padding:0 6px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--mut)}.eff.e4{background:var(--pri-soft);color:var(--pri-t)}.eff.e5{background:var(--pri);color:#fff}
 .need{background:var(--red);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;font-weight:600;white-space:nowrap}
 .kbar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
 .kbar label{font-size:14px;font-weight:600;color:var(--mut)}
@@ -270,7 +271,9 @@ button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;
   <div class="two"><div class="fld"><label for="f-due">Due date</label><input type="date" id="f-due"></div>
   <div class="fld"><label for="f-follow">Follow-up date</label><input type="date" id="f-follow"></div></div>
   <div class="fld" id="f-dr-box" hidden><label for="f-dr">Reason for delay <b style="color:var(--red)">(required)</b></label><textarea id="f-dr" maxlength="500" placeholder="Why is this task late? e.g. waiting for reagent delivery"></textarea></div>
-  <div class="fld"><label for="f-pri">Priority</label><select id="f-pri"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+  <div class="two">
+<div class="fld"><label for="f-pri">Priority</label><select id="f-pri"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+  <div class="fld"><label for="f-eff">Task weight (for KPI)</label><select id="f-eff"><option value="1">1 · Very light (minutes)</option><option value="2">2 · Light (an hour or two)</option><option value="3">3 · Standard (about a day)</option><option value="4">4 · Heavy (several days)</option><option value="5">5 · Critical (major work)</option></select></div></div>
   <div class="fld"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="4000"></textarea></div>
   <label class="chk wabox" id="f-wa-row" hidden><input type="checkbox" id="f-wa"> <span id="f-wa-lbl"></span></label>
   <div id="ex" hidden>
@@ -316,12 +319,13 @@ const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const fmt=s=>parse(s).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 const fmtL=s=>parse(s).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
 const newId=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const EFF={1:'Very light',2:'Light',3:'Standard',4:'Heavy',5:'Critical'};
 const PRI=['high','normal','low'],STAT={todo:'To do',doing:'In progress',done:'Done'};
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-13.3'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-14.1'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -422,7 +426,7 @@ document.addEventListener('click',async e=>{if(e.target.closest('[data-signout]'
 
 /* ---------- data: load, live updates, offline outbox ---------- */
 const isNetErr=e=>!e||e.status===0||/fetch|network|load failed/i.test(String(e.message||''));
-const cleanT=x=>({...x,id:String(x.id),title:String(x.title||''),who:x.who?String(x.who):'',due:okDate(x.due)?x.due:'',follow:okDate(x.follow)?x.follow:'',pri:PRI.includes(x.pri)?x.pri:'normal',status:STAT[x.status]?x.status:'todo',notes:String(x.notes||''),log:Array.isArray(x.log)?x.log:[],done_at:okDate(x.done_at)?x.done_at:'',delay_reason:String(x.delay_reason||'')});
+const cleanT=x=>({...x,id:String(x.id),title:String(x.title||''),who:x.who?String(x.who):'',due:okDate(x.due)?x.due:'',follow:okDate(x.follow)?x.follow:'',pri:PRI.includes(x.pri)?x.pri:'normal',status:STAT[x.status]?x.status:'todo',notes:String(x.notes||''),log:Array.isArray(x.log)?x.log:[],done_at:okDate(x.done_at)?x.done_at:'',delay_reason:String(x.delay_reason||''),effort:[1,2,3,4,5].includes(+x.effort)?+x.effort:3});
 const cleanM=x=>({...x,id:String(x.id),name:String(x.name||''),email:String(x.email||'').toLowerCase(),title:String(x.title||''),phone:String(x.phone||''),is_admin:!!x.is_admin});
 function saveCache(){store.set('tt-cache',JSON.stringify({t:[...tasks.values()],m:[...members.values()]}))}
 function loadCache(){try{const c=JSON.parse(store.get('tt-cache')||'null');if(!c)return;c.m.forEach(m=>members.set(m.id,cleanM(m)));c.t.forEach(t=>tasks.set(t.id,cleanT(t)));applyOutbox();if(tasks.size||members.size)ready=true}catch{}}
@@ -463,6 +467,9 @@ async function flush(){
        :await sb.from(o.t).delete().eq('id',o.id);
       if(o.k==='ins'&&r.error?.code==='23505')r={error:null}; // already saved on an earlier try
     }catch(e){r={error:e}}
+    if(r.error&&(r.error.code==='PGRST204'||r.error.code==='42703'||/schema cache|does not exist/i.test(r.error.message||''))){
+      note('The database needs an update before changes can be saved. Your changes are kept on this phone and will be saved automatically once it is done.');break;
+    }
     if(r.error&&isNetErr(r.error)){note('You are offline. Your changes are saved on this phone and will sync when you reconnect.');break}
     if(r.error)toast(/reason for the delay/i.test(r.error.message||'')?'This task is late. Please give a reason for the delay.':/Only the person who assigned/.test(r.error.message||'')?'Only the person who assigned this task or an admin can change its details.':r.error.code==='42501'?'You don’t have permission for that.':r.error.code==='23505'?'That email is already on the team.':'Could not save: '+r.error.message);
     outbox.shift();store.set('tt-out',JSON.stringify(outbox));
@@ -511,7 +518,7 @@ function card(t){
   const d=t.due?diff(today(),t.due):null;
   const when=isDone(t)?'Done':t.due?(d===0?'Due today':d===1?'Due tomorrow':d<0?`${-d} day${d===-1?'':'s'} late`:'Due '+fmt(t.due)):'No due date';
   const fu=t.follow&&!isDone(t)?`<span class="fu${t.follow<=today()?' now':''}">Follow up ${t.follow===today()?'today':fmt(t.follow)}</span>`:'';
-  return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><span class="who">${(()=>{const a=byName(t),b=nameOf(t.who);return a&&a!==b?`${esc(a)} → <b>${esc(b)}</b>`:`<b>${esc(b)}</b>`})()}</span><span class="when">${when}</span>${fu}${(isLate(t)||(isDone(t)&&t.due&&t.done_at>t.due))&&!t.delay_reason?'<span class="need">Reason needed</span>':''}</span></button>`;
+  return `<button class="tc${isLate(t)?' late':''}${isDone(t)?' done':''}" data-open="${esc(t.id)}"><i class="pr ${t.pri}"></i><span class="tt">${esc(t.title)}</span><span class="meta"><span class="who">${(()=>{const a=byName(t),b=nameOf(t.who);return a&&a!==b?`${esc(a)} → <b>${esc(b)}</b>`:`<b>${esc(b)}</b>`})()}</span><span class="when">${when}</span>${t.effort!==3?`<span class="eff e${t.effort}">${EFF[t.effort]}</span>`:''}${fu}${(isLate(t)||(isDone(t)&&t.due&&t.done_at>t.due))&&!t.delay_reason?'<span class="need">Reason needed</span>':''}</span></button>`;
 }
 const sec=(title,list,none,late)=>`<section class="sec"><h2>${title}<small>${list.length||''}</small></h2>${list.length?list.map(t=>late?`<div>${card(t)}<button class="nudge" data-wa="${esc(t.id)}">Remind ${esc(nameOf(t.who))} on WhatsApp</button></div>`:card(t)).join(''):`<p class="none">${none}</p>`}</section>`;
 /* ---------- KPI ---------- */
@@ -524,16 +531,17 @@ function kpiCalc(list,ym,avg){ // avg: team average of scored tasks; 0 = ignore 
   const inMonth=t=>t.due?(t.due>=start&&t.due<=end):((t.created_at||'').slice(0,10)>=start&&(t.created_at||'').slice(0,10)<=end);
   const rows=list.filter(inMonth).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9'));
   const assess=rows.filter(t=>t.due&&(t.due<T||isDone(t))); // tasks whose due date has passed, or already done
-  let onTime=0,lateN=0,lateDays=0,reasons=0;
+  // Every figure is weighted by task weight (1-5): a Critical task counts 5x a Very light one
+  let onTime=0,lateN=0,reasons=0,aW=0,onW=0,lateW=0,lateDaysW=0,reasonW=0;
   for(const t of assess){
-    const ok=isDone(t)&&t.done_at<=t.due;
-    if(ok){onTime++;continue}
-    lateN++;lateDays+=Math.max(1,diff(t.due,isDone(t)?t.done_at:T));if(t.delay_reason)reasons++;
+    const w=t.effort||3;aW+=w;
+    if(isDone(t)&&t.done_at<=t.due){onTime++;onW+=w;continue}
+    lateN++;lateW+=w;lateDaysW+=w*Math.max(1,diff(t.due,isDone(t)?t.done_at:T));if(t.delay_reason){reasons++;reasonW+=w}
   }
-  const avgLate=lateN?lateDays/lateN:0,rate=assess.length?onTime/assess.length:0,sev=1-Math.min(avgLate/7,1),rr=lateN?reasons/lateN:1;
-  const work=avg===null||avg===undefined?null:avg>0?Math.min(assess.length/avg,1):1;
+  const avgLate=lateW?lateDaysW/lateW:0,rate=aW?onW/aW:0,sev=1-Math.min(avgLate/7,1),rr=lateW?reasonW/lateW:1;
+  const work=avg===null||avg===undefined?null:avg>0?Math.min(aW/avg,1):1;
   const score=assess.length&&work!==null?Math.round(10*(0.5*rate+0.2*work+0.2*sev+0.1*rr)*10)/10:null;
-  return {work,wlUnknown:!!assess.length&&work===null,rows,tasks:rows.length,assessed:assess.length,onTime,late:lateN,avgLate:Math.round(avgLate*10)/10,missing:lateN-reasons,
+  return {work,weight:rows.reduce((n,t)=>n+(t.effort||3),0),assessedW:aW,wlUnknown:!!assess.length&&work===null,rows,tasks:rows.length,assessed:assess.length,onTime,late:lateN,avgLate:Math.round(avgLate*10)/10,missing:lateN-reasons,
     done:rows.filter(isDone).length,open:rows.filter(t=>!isDone(t)).length,score,rate:assess.length?Math.round(rate*100):null};
 }
 function kpiFor(m,ym){
@@ -545,7 +553,7 @@ function kpiFor(m,ym){
 let kAvg={};
 function teamAvg(ym){
   if(isAdmin){const ms=kpiMembers();if(!ms.length)return 0;
-    return ms.reduce((n,m)=>{const self=t=>t.created_by&&t.created_by===m.email;return n+kpiCalc(all().filter(t=>t.who===m.id&&!self(t)),ym,0).assessed},0)/ms.length}
+    return ms.reduce((n,m)=>{const self=t=>t.created_by&&t.created_by===m.email;return n+kpiCalc(all().filter(t=>t.who===m.id&&!self(t)),ym,0).assessedW},0)/ms.length}
   if(kAvg[ym]===undefined&&sb&&session){
     kAvg[ym]='…';const {start,end}=monthBounds(ym);
     sb.rpc('kpi_team_avg',{p_start:start,p_end:end}).then(({data,error})=>{
@@ -565,7 +573,7 @@ function kpiCard(m,k,open,ym){
   const box=rev?`<span class="sc ${scoreClass(a.score)}"><b>${a.score===null?'–':a.score.toFixed(1)}</b><small>/10</small></span>`:`<span class="sc lockd"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><small>${revealOn(ym)}</small></span>`;
   const word=!rev?`Score shown on ${revealOn(ym)}`:a.wlUnknown?'Score needs internet to calculate':scoreWord(a.score);
   return `<div class="kpi${open?' open':''}"><button class="hd" data-kpi="${esc(m.id)}">${box}<span class="kn"><b>${esc(m.name)}</b><small>${esc(m.title||'')}${m.title?' · ':''}${word}</small></span><span class="chev">›</span></button>
-  <div class="nums">${dot('k-doing','Tasks',a.tasks)}${a.work!==null&&a.assessed?`<span>Workload <b>${Math.round(a.work*100)}%</b> of team avg</span>`:''}${dot('k-done','On time',a.onTime)}${dot('k-late','Delayed',a.late)}${a.late?`<span>Avg <b>${a.avgLate}</b> days late</span>`:''}${a.missing?`<span style="color:var(--red)">Reasons missing <b style="color:var(--red)">${a.missing}</b></span>`:''}</div>
+  <div class="nums">${dot('k-doing','Tasks',a.tasks)}${a.tasks?`<span>Weight <b>${a.weight}</b></span>`:''}${a.work!==null&&a.assessed?`<span>Workload <b>${Math.round(a.work*100)}%</b> of team avg</span>`:''}${dot('k-done','On time',a.onTime)}${dot('k-late','Delayed',a.late)}${a.late?`<span>Avg <b>${a.avgLate}</b> days late</span>`:''}${a.missing?`<span style="color:var(--red)">Reasons missing <b style="color:var(--red)">${a.missing}</b></span>`:''}</div>
   <p class="rate">Self-assigned (not in score): <b>${b.tasks}</b> task${b.tasks===1?'':'s'}${b.assessed?`, ${b.onTime} on time, ${b.late} delayed${b.score!==null&&rev?` · own score ${b.score.toFixed(1)}`:''}`:''}</p>
   ${open?`<div class="more">${a.rows.length?'<h4>Assigned by others</h4>'+a.rows.map(t=>card(t)+(t.delay_reason?`<p class="why">Reason: ${esc(t.delay_reason)}</p>`:'')).join(''):'<p class="none">No tasks assigned by others this month.</p>'}${b.rows.length?'<h4>Self-assigned</h4>'+b.rows.map(t=>card(t)+(t.delay_reason?`<p class="why">Reason: ${esc(t.delay_reason)}</p>`:'')).join(''):''}</div>`:''}</div>`;
 }
@@ -580,26 +588,26 @@ async function downloadXlsx(){
     await loadXlsx();
     const X=window.XLSX,ym=st.kmonth,{label}=monthBounds(ym),wb=X.utils.book_new(),T=today(),used=new Set();
     const sheetName=n=>{let b=String(n).replace(/[\[\]\*\?\/\\:]/g,'').slice(0,28)||'Member',x=b,i=2;while(used.has(x.toLowerCase()))x=b+' '+i++;used.add(x.toLowerCase());return x};
-    const people=kpiMembers(),sum=[['Team tasks: KPI report',label],['Score = 50% on-time completion + 20% workload (tasks vs team average) + 20% how late (7+ days counts fully) + 10% delay reasons given. Only tasks assigned by others count.'],...(revealed(ym)?[]:[['Scores are hidden until the last day of the month ('+revealOn(ym)+').']]),[],
-      ['Member','Role','Score /10','Rating','Workload vs team avg','Tasks (assigned by others)','Due so far','On time','Delayed','Avg days late','Delay reasons missing','Done','Still open','Self-assigned tasks','Self on time','Self delayed']];
+    const people=kpiMembers(),sum=[['Team tasks: KPI report',label],['Score = 50% on-time completion + 20% workload (task weight vs team average) + 20% how late (7+ days counts fully) + 10% delay reasons given. All figures weighted by task weight (1 Very light to 5 Critical). Only tasks assigned by others count.'],...(revealed(ym)?[]:[['Scores are hidden until the last day of the month ('+revealOn(ym)+').']]),[],
+      ['Member','Role','Score /10','Rating','Workload vs team avg','Tasks (assigned by others)','Total weight','Due so far','On time','Delayed','Avg days late','Delay reasons missing','Done','Still open','Self-assigned tasks','Self on time','Self delayed']];
     const sheets=[];
     for(const m of people){
       const k=kpiFor(m,ym),a=k.main,b=k.self;
       const rv=revealed(ym),sc=rv?a.score:'Shown '+revealOn(ym),rt=rv?scoreWord(a.score):'Shown '+revealOn(ym),wl=a.work===null||!a.assessed?'':Math.round(a.work*100)+'%';
-      sum.push([m.name,m.title,sc,rt,wl,a.tasks,a.assessed,a.onTime,a.late,a.avgLate,a.missing,a.done,a.open,b.tasks,b.onTime,b.late]);
+      sum.push([m.name,m.title,sc,rt,wl,a.tasks,a.weight,a.assessed,a.onTime,a.late,a.avgLate,a.missing,a.done,a.open,b.tasks,b.onTime,b.late]);
       const rowOf=(t,type)=>{const late=t.due&&((isDone(t)&&t.done_at>t.due)||(!isDone(t)&&t.due<T));
-        return [t.title,type,byName(t),STAT[t.status],t.pri[0].toUpperCase()+t.pri.slice(1),dmy(t.due),dmy(t.done_at),late?Math.max(1,diff(t.due,isDone(t)?t.done_at:T)):0,t.due?(late?'No':(isDone(t)?'Yes':'Not due yet')):'No due date',t.delay_reason,dmy(t.follow),t.notes]};
+        return [t.title,type,byName(t),STAT[t.status],t.pri[0].toUpperCase()+t.pri.slice(1),(t.effort||3)+' · '+EFF[t.effort||3],dmy(t.due),dmy(t.done_at),late?Math.max(1,diff(t.due,isDone(t)?t.done_at:T)):0,t.due?(late?'No':(isDone(t)?'Yes':'Not due yet')):'No due date',t.delay_reason,dmy(t.follow),t.notes]};
       const aoa=[[m.name,label],['Email',m.email],['Role',m.title],['WhatsApp',showPhone(m.phone)],[],
-        ['Score /10',sc,rt],['Workload vs team average',wl],['Tasks assigned by others',a.tasks],['Due so far',a.assessed],['On time',a.onTime],['Delayed',a.late],['Average days late',a.avgLate],['Delay reasons missing',a.missing],
+        ['Score /10',sc,rt],['Workload vs team average',wl],['Tasks assigned by others',a.tasks],['Total weight of those tasks',a.weight],['Due so far',a.assessed],['On time',a.onTime],['Delayed',a.late],['Average days late',a.avgLate],['Delay reasons missing',a.missing],
         ['Self-assigned tasks',b.tasks],['Self-assigned on time',b.onTime],['Self-assigned delayed',b.late],[],
-        ['Task','Type','Assigned by','Status','Priority','Due date','Completed on','Days late','On time?','Delay reason','Follow-up','Notes'],
+        ['Task','Type','Assigned by','Status','Priority','Weight','Due date','Completed on','Days late','On time?','Delay reason','Follow-up','Notes'],
         ...a.rows.map(t=>rowOf(t,'Assigned by others')),...b.rows.map(t=>rowOf(t,'Self-assigned'))];
       if(!a.rows.length&&!b.rows.length)aoa.push(['No tasks this month']);
-      const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:38},{wch:20},{wch:18},{wch:13},{wch:9},{wch:13},{wch:13},{wch:9},{wch:12},{wch:40},{wch:13},{wch:40}];
+      const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:38},{wch:20},{wch:18},{wch:13},{wch:9},{wch:14},{wch:13},{wch:13},{wch:9},{wch:12},{wch:40},{wch:13},{wch:40}];
       sheets.push([sheetName(m.name),ws]);
     }
     if(!people.length)sum.push(['No team members (non-admin) yet']);
-    const ws0=X.utils.aoa_to_sheet(sum);ws0['!cols']=[{wch:24},{wch:18},{wch:12},{wch:16},{wch:12},{wch:12},{wch:10},{wch:9},{wch:9},{wch:12},{wch:12},{wch:8},{wch:10},{wch:12},{wch:12},{wch:12}];
+    const ws0=X.utils.aoa_to_sheet(sum);ws0['!cols']=[{wch:24},{wch:18},{wch:12},{wch:16},{wch:12},{wch:12},{wch:12},{wch:10},{wch:9},{wch:9},{wch:12},{wch:12},{wch:8},{wch:10},{wch:12},{wch:12},{wch:12}];
     X.utils.book_append_sheet(wb,ws0,sheetName('Summary'));
     for(const [n,ws] of sheets)X.utils.book_append_sheet(wb,ws,n);
     const data=X.write(wb,{bookType:'xlsx',type:'array'}),name=`Team-tasks-KPI-${ym}.xlsx`;
@@ -665,7 +673,7 @@ const fill={
     const b=$('#body'),ym=st.kmonth,{label}=monthBounds(ym);
     if(!ready&&!tasks.size){b.innerHTML='<p class="none">Loading…</p>';return}
     const rev=revealed(ym);
-    const how=`<details class="how"><summary>How the score is calculated</summary><p>Only tasks <b>assigned by someone else</b> with a due date in this month count. Each task is checked once its due date has passed (or when it is done).</p><p><b>50%</b> on-time completion · <b>20%</b> workload: number of tasks compared with the team average (at or above average counts fully) · <b>20%</b> how late the delayed tasks were (7 or more days late counts fully) · <b>10%</b> delay reasons given.</p><p>Scores are shown to everyone, including admins, from the <b>last day of the month</b> (${revealOn(ym)} for ${label}). Until then you can follow the counts.</p><p>Self-assigned tasks are shown separately and do not affect the score. Admins are not scored.</p></details>`;
+    const how=`<details class="how"><summary>How the score is calculated</summary><p>Only tasks <b>assigned by someone else</b> with a due date in this month count. Each task is checked once its due date has passed (or when it is done).</p><p><b>50%</b> on-time completion · <b>20%</b> workload: number of tasks compared with the team average (at or above average counts fully) · <b>20%</b> how late the delayed tasks were (7 or more days late counts fully) · <b>10%</b> delay reasons given.</p><p>Every task counts by its <b>weight</b> (1 Very light to 5 Critical), set by the person who assigns it. A Critical task counts five times as much as a Very light one, for on-time, delays and workload.</p><p>Scores are shown to everyone, including admins, from the <b>last day of the month</b> (${revealOn(ym)} for ${label}). Until then you can follow the counts.</p><p>Self-assigned tasks are shown separately and do not affect the score. Admins are not scored.</p></details>`;
     if(isAdmin){
       const ms=kpiMembers();
       if(!ms.length){b.innerHTML='<p class="none">No team members to score yet. Admins are not scored.</p>'+how;return}
@@ -761,7 +769,8 @@ function openTask(id){
   $('#f-due').value=t?.due||(st.view==='calendar'?st.day:'');$('#f-follow').value=t?.follow||'';
   $('#f-pri').value=t?.pri||'normal';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
   const lockd=!canEdit(t);
-  for(const k of ['f-title','f-who','f-due','f-pri','f-notes'])$('#'+k).disabled=lockd;
+  $('#f-eff').value=String(t?.effort||3);
+  for(const k of ['f-title','f-who','f-due','f-pri','f-eff','f-notes'])$('#'+k).disabled=lockd;
   if(t){
     const a=byName(t),b=nameOf(t.who),when=t.created_at?new Date(t.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
     $('#f-asg').innerHTML=a?`Assigned by <b>${esc(a)}</b> to <b>${esc(b)}</b>${when?' · '+when:''}`:`Assigned to <b>${esc(b)}</b>`;
@@ -800,6 +809,7 @@ function taskWAText(o,m){
   const me=myMember()?.name||myEmail,L=[`Hi ${m.name}, you have a new task from ${me}:`,``,`*${o.title}*`];
   if(o.due)L.push(`Due: ${fmtL(o.due)}`);
   if(o.pri==='high')L.push('Priority: High');
+  if(o.effort&&o.effort!==3)L.push(`Weight: ${o.effort} · ${EFF[o.effort]}`);
   if(o.follow)L.push(`Follow-up: ${fmtL(o.follow)}`);
   if(o.notes)L.push(``,o.notes.slice(0,700));
   L.push(``,`Open Team tasks to see it and update the status: ${appUrl()}`);
@@ -810,8 +820,8 @@ function save(){
   const title=$('#f-title').value.trim();if(!title){$('#f-title').focus();toast('Give the task a name');return}
   const old=cur?tasks.get(cur):null,id=cur||newId(),now=new Date().toISOString();
   const lk=old&&!canEdit(old);
-  const o={id,title,who:$('#f-who').value||null,due:$('#f-due').value||null,follow:$('#f-follow').value||null,pri:$('#f-pri').value,status:$('#f-status').value,notes:$('#f-notes').value.trim(),updated_at:now,updated_by:myEmail};
-  if(lk){o.title=old.title;o.who=old.who||null;o.due=old.due||null;o.pri=old.pri;o.notes=old.notes}
+  const o={id,title,who:$('#f-who').value||null,due:$('#f-due').value||null,follow:$('#f-follow').value||null,pri:$('#f-pri').value,effort:+$('#f-eff').value||3,status:$('#f-status').value,notes:$('#f-notes').value.trim(),updated_at:now,updated_by:myEmail};
+  if(lk){o.title=old.title;o.who=old.who||null;o.due=old.due||null;o.pri=old.pri;o.notes=old.notes;o.effort=old.effort}
   // Delay reason: required from the person doing the task, and from anyone marking a late task done
   const dr=$('#f-dr').value.trim(),late=formLate(),mine=old&&members.get(old.who)?.email===myEmail;
   if(late&&!dr&&(mine||(o.status==='done'&&old?.status!=='done'))){
@@ -825,6 +835,7 @@ function save(){
     if(old.who!==(o.who||''))log.push(entry('Reassigned to '+nameOf(o.who)));
     if(old.due!==(o.due||''))log.push(entry('Due date changed to '+(o.due?fmt(o.due):'none')));
     if(old.follow!==(o.follow||'')&&o.follow)log.push(entry('Follow-up set for '+fmt(o.follow)));
+    if((old.effort||3)!==o.effort)log.push(entry('Weight changed to '+o.effort+' · '+EFF[o.effort]));
   }
   if(old&&dr&&dr!==(old.delay_reason||''))log.push(entry('Delay reason: '+dr));
   const u=$('#f-upd').value.trim();if(u)log.push(entry(u));
