@@ -179,6 +179,8 @@ nav button.on{color:var(--pri-t)}
 .rate b{color:var(--acc-t)}
 .hint{margin:-4px 0 0;font-size:13px;color:var(--mut)}
 .eff{border-radius:6px;padding:0 6px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--mut)}.eff.e4{background:var(--pri-soft);color:var(--pri-t)}.eff.e5{background:var(--pri);color:#fff}
+.req{color:var(--red);font-weight:700}
+.fld .bad{border-color:#d93025!important;box-shadow:0 0 0 2px rgb(217 48 37/.25)}
 .need{background:var(--red);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;font-weight:600;white-space:nowrap}
 .kbar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
 .kbar label{font-size:14px;font-weight:600;color:var(--mut)}
@@ -264,17 +266,18 @@ button.nudge{background:none;border:0;padding:0 4px;cursor:pointer;font:inherit;
 <dialog id="sheet"><form class="sh" id="form" novalidate>
   <div class="shh"><h2 id="sh-t">New task</h2><button type="button" class="btn sm" id="x">Close</button></div>
   <p class="asg" id="f-asg" hidden></p>
+  <p class="hint" id="f-req" hidden>All fields marked <b class="req">*</b> are required.</p>
   <p class="lock" id="f-lock" hidden></p>
-  <div class="fld"><label for="f-title">Task</label><input id="f-title" maxlength="200" placeholder="What needs to be done?"></div>
-  <div class="two"><div class="fld"><label for="f-who">Assigned to</label><select id="f-who"></select></div>
+  <div class="fld"><label for="f-title">Task <b class="req">*</b></label><input id="f-title" maxlength="200" placeholder="What needs to be done?"></div>
+  <div class="two"><div class="fld"><label for="f-who">Assigned to <b class="req">*</b></label><select id="f-who"></select></div>
   <div class="fld"><label for="f-status">Status</label><select id="f-status"><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Done</option></select></div></div>
-  <div class="two"><div class="fld"><label for="f-due">Due date</label><input type="date" id="f-due"></div>
-  <div class="fld"><label for="f-follow">Follow-up date</label><input type="date" id="f-follow"></div></div>
+  <div class="two"><div class="fld"><label for="f-due">Due date <b class="req">*</b></label><input type="date" id="f-due"></div>
+  <div class="fld"><label for="f-follow">Follow-up date <b class="req">*</b></label><input type="date" id="f-follow"></div></div>
   <div class="fld" id="f-dr-box" hidden><label for="f-dr">Reason for delay <b style="color:var(--red)">(required)</b></label><textarea id="f-dr" maxlength="500" placeholder="Why is this task late? e.g. waiting for reagent delivery"></textarea></div>
   <div class="two">
-<div class="fld"><label for="f-pri">Priority</label><select id="f-pri"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
-  <div class="fld"><label for="f-eff">Task weight (for KPI)</label><select id="f-eff"><option value="1">1 · Very light (minutes)</option><option value="2">2 · Light (an hour or two)</option><option value="3">3 · Standard (about a day)</option><option value="4">4 · Heavy (several days)</option><option value="5">5 · Critical (major work)</option></select></div></div>
-  <div class="fld"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="4000"></textarea></div>
+<div class="fld"><label for="f-pri">Priority <b class="req">*</b></label><select id="f-pri"><option value="" disabled>Choose priority…</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+  <div class="fld"><label for="f-eff">Task weight (for KPI) <b class="req">*</b></label><select id="f-eff"><option value="" disabled>Choose weight…</option><option value="1">1 · Very light (minutes)</option><option value="2">2 · Light (an hour or two)</option><option value="3">3 · Standard (about a day)</option><option value="4">4 · Heavy (several days)</option><option value="5">5 · Critical (major work)</option></select></div></div>
+  <div class="fld"><label for="f-notes">Notes <b class="req">*</b></label><textarea id="f-notes" maxlength="4000"></textarea></div>
   <label class="chk wabox" id="f-wa-row" hidden><input type="checkbox" id="f-wa"> <span id="f-wa-lbl"></span></label>
   <div id="ex" hidden>
     <div class="qa" style="margin-bottom:10px"><button type="button" class="btn sm" data-q="done">Mark done</button><button type="button" class="btn sm" data-q="1">Follow up tomorrow</button><button type="button" class="btn sm" data-q="3">In 3 days</button><button type="button" class="btn sm" data-q="7">In a week</button></div>
@@ -325,7 +328,7 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 const appUrl=()=>location.origin+location.pathname;
-const APP_VERSION='2026-12-14.1'; // must match version.json; bump both with every update
+const APP_VERSION='2026-12-14.2'; // must match version.json; bump both with every update
 
 const tasks=new Map(),members=new Map();
 let sb=null,session=null,myEmail='',isAdmin=false,ready=false,cur=null,delArm=0,chan=null,installEvt=null,outbox=[],flushing=false,loadTimer=null;
@@ -763,13 +766,14 @@ function openTask(id){
   cur=id||null;const t=id?tasks.get(id):null;delArm=0;
   $('#sh-t').textContent=t?'Task':'New task';
   const ms=[...members.values()].sort((a,b)=>a.name.localeCompare(b.name));
-  $('#f-who').innerHTML='<option value="">Unassigned</option>'+ms.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  $('#f-who').innerHTML=(t?'<option value="">Unassigned</option>':'<option value="">Choose person…</option>')+ms.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
   const def=st.view==='tasks'&&members.has(st.who)?st.who:st.view==='tasks'&&st.who==='me'?myMember()?.id||'':'';
   $('#f-title').value=t?.title||'';$('#f-who').value=t?(members.has(t.who)?t.who:''):def;
   $('#f-due').value=t?.due||(st.view==='calendar'?st.day:'');$('#f-follow').value=t?.follow||'';
-  $('#f-pri').value=t?.pri||'normal';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
+  $('#f-pri').value=t?t.pri:'';$('#f-status').value=t?.status||'todo';$('#f-notes').value=t?.notes||'';$('#f-upd').value='';
   const lockd=!canEdit(t);
-  $('#f-eff').value=String(t?.effort||3);
+  $('#f-eff').value=t?String(t.effort||3):'';
+  document.querySelectorAll('#form .bad').forEach(x=>x.classList.remove('bad'));$('#f-req').hidden=!!t;
   for(const k of ['f-title','f-who','f-due','f-pri','f-eff','f-notes'])$('#'+k).disabled=lockd;
   if(t){
     const a=byName(t),b=nameOf(t.who),when=t.created_at?new Date(t.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
@@ -794,6 +798,7 @@ function waRow(){
   $('#f-wa-lbl').textContent=has?`Send this task to ${m.name} on WhatsApp`:`${m.name} has no WhatsApp number saved`;
 }
 $('#f-who').addEventListener('change',waRow);
+$('#form').addEventListener('input',e=>e.target.classList?.remove('bad'));$('#form').addEventListener('change',e=>e.target.classList?.remove('bad'));
 // Is the task (as currently filled in) late? Then a delay reason is needed.
 function formLate(){
   const old=cur?tasks.get(cur):null;if(!old)return false;
@@ -816,7 +821,24 @@ function taskWAText(o,m){
   return L.join('\n');
 }
 const entry=text=>({at:Date.now(),text,by:myEmail});
+// Creating a task: every field must be filled in
+function checkNew(){
+  const T=today(),chk=[
+    ['f-title',v=>v.trim(),'the task name'],
+    ['f-who',v=>members.has(v),'who it is assigned to'],
+    ['f-due',v=>okDate(v)&&v>=T,'a due date (today or later)'],
+    ['f-follow',v=>okDate(v)&&v>=T&&(!$('#f-due').value||v<=$('#f-due').value),'a follow-up date (from today up to the due date)'],
+    ['f-pri',v=>PRI.includes(v),'the priority'],
+    ['f-eff',v=>/^[1-5]$/.test(v),'the task weight'],
+    ['f-notes',v=>v.trim().length>=3,'notes (a few words about the task)'],
+  ];
+  let first=null;
+  for(const [id,ok,what] of chk){const el=$('#'+id),good=ok(el.value);el.classList.toggle('bad',!good);if(!good&&!first)first=[el,what]}
+  if(first){first[0].focus();toast('Please add '+first[1]+'.');return false}
+  return true;
+}
 function save(){
+  if(!cur&&!checkNew())return;
   const title=$('#f-title').value.trim();if(!title){$('#f-title').focus();toast('Give the task a name');return}
   const old=cur?tasks.get(cur):null,id=cur||newId(),now=new Date().toISOString();
   const lk=old&&!canEdit(old);
